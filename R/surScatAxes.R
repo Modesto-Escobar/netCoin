@@ -171,6 +171,8 @@ currentLayouts <- function(scatObj) {
 #        NULL lets every plane keep the titles of its own axes (its column names, and the
 #        labels it was drawn with for the first one); a pair puts the same titles on every
 #        plane, and NA keeps whatever the object already had.
+# An object holding a biplot (see surScatVectors.R) also gets the $vectors of the planes
+# given case by case; those of tsne, umap and nmf with the category points alone.
 addAxes <- function(scatObj, axes, name=NULL, which=NULL, weight=NULL, axesLabels=NULL) {
   if(!inherits(scatObj, "netCoin"))
     stop("scatObj must be a netCoin object returned by surScat")
@@ -201,6 +203,17 @@ addAxes <- function(scatObj, axes, name=NULL, which=NULL, weight=NULL, axesLabel
     }
 
     layouts[[key]] <- alignAxes(scatObj, sets[[i]], weight=weight, label=key)
+
+    # the variables of the biplot are placed on the new plane when its coordinates are given
+    # for every case: those of patterns or of a sample of the cases could only approximate them
+    bd <- attr(scatObj, "biplotData")
+    if(!is.null(bd) && nrow(sets[[i]]) == nrow(bd$data)) {
+      w <- if(!is.null(weight) && length(weight) == nrow(bd$data)) weight else bd$weight
+      vectors <- planeVectors(sets[[i]], bd, weight=w,
+                              pointsOnly=tolower(own) %in% nonLinearPlanes)
+      if(!is.null(vectors))
+        scatObj$vectors <- netCoinVectors(c(unclass(scatObj$vectors), setNames(list(vectors), key)))
+    }
   }
 
   if(length(renamed))

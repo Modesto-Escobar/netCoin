@@ -30,7 +30,8 @@ two columns of coordinates holding one row per node.}
 is being asked. See \code{\link{layoutDist}}.}
 \item{weights}{what every node counts for. The name of a numeric node column, or a vector
 holding one value per node or per case. NULL (default) weighs every node by the cases it
-stands for when the nodes are patterns, and counts one per node otherwise. \code{weights=1}
+stands for when the nodes are patterns, takes the case weights of a weighted analysis of
+\link{surScat} (see its weight argument), and counts one per node otherwise. \code{weights=1}
 forces the plain count of nodes.}
 \item{which}{the planes to compare, as names or as indices. NULL (default) takes every one of
 them.}

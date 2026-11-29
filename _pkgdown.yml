@@ -41,6 +41,7 @@ reference:
   - pathCoin
   - surCoin
   - surScat
+  - scatTables
   - timeCoin
 - title: Utilities
   desc: Auxiliary functions

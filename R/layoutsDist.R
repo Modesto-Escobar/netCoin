@@ -202,10 +202,22 @@ layoutList <- function(x, which=NULL, who="layoutList") {
 }
 
 
+## nodeWeights ----
+# What surScat recorded every node as weighing (attribute nodeWeight), for the objects with no
+# case-to-pattern map to work it out from: those of a weighted analysis whose nodes are cases,
+# and those where maxN drew a sample of the cases or of the patterns. NULL when there is no
+# record, or when it does not hold one value for each of the n nodes.
+nodeWeights <- function(x, n) {
+  w <- attr(x, "nodeWeight")
+  if(length(w) == n) w else NULL
+}
+
+
 ## layoutWeights ----
 # The weight of every node, settled just as matchSetup settles it in clusterMatch, so that
 # both faces of the object -clusters and layouts- count alike: where the nodes are patterns,
-# each one weighs by default the cases it stands for.
+# each one weighs by default the cases it stands for, and in a weighted analysis whose nodes
+# are cases, each one weighs the weight of its case.
 # weights: NULL (the criterion above), the name of a numeric node column, or a vector holding
 # one value per node or per case. weights=1 forces the plain count of nodes.
 layoutWeights <- function(x, weights, n, who) {
@@ -216,7 +228,10 @@ layoutWeights <- function(x, weights, n, who) {
   if(!is.null(caseW) && !is.null(nCases) && length(caseW) != nCases) caseW <- NULL
 
   if(is.null(weights)) {
-    if(is.null(idx)) return(list(w=NULL, source="node"))
+    if(is.null(idx)) {
+      w <- nodeWeights(x, n)
+      return(list(w=w, source=if(is.null(w)) "node" else "nodeWeight"))
+    }
     cw <- if(is.null(caseW)) rep(1, nCases) else caseW
     w  <- as.vector(tapply(cw, factor(idx, levels=seq_len(n)), sum))
     w[is.na(w)] <- 0
@@ -533,7 +548,16 @@ layoutsAlign <- function(x, align=c("procrustes", "cloud", "canvas", "none"), to
   # under its name and the suffix, so that the selector offers them side by side; the
   # reference, which only gpa moves, is not repeated.
   lay <- currentLayouts(x)
+  # the biplot of every plane moved goes with it: z' = (z - center) %*% M + that of ref
+  moved <- list()
+  for(nm in intersect(sel, names(x$vectors))) {
+    M <- diag(1/rep_len(scale[[nm]], p), p) %*% rot[[nm]] %*% diag(rep_len(scale[[ref]], p), p)
+    moved[[nm]] <- transformVectors(x$vectors[[nm]], M, rep_len(center[[nm]], p),
+                                    rep_len(center[[ref]], p))
+  }
+  vectors <- unclass(x$vectors)
   if(is.null(suffix)) {
+    vectors[names(moved)] <- moved
     lay[sel] <- out
     x$nodes$fx <- lay[[1]][,1]
     x$nodes$fy <- lay[[1]][,2]
@@ -552,6 +576,7 @@ layoutsAlign <- function(x, align=c("procrustes", "cloud", "canvas", "none"), to
       warning(who, ": the object already held ", nameClash(asked[given != asked],
               given[given != asked]), ". Choose another suffix to tell them apart.", call.=FALSE)
     names(given) <- names(add)
+    for(nm in intersect(names(add), names(moved))) vectors[[given[[nm]]]] <- moved[[nm]]
     merged <- list()
     for(nm in names(lay)) {
       merged[[nm]] <- lay[[nm]]
@@ -560,6 +585,8 @@ layoutsAlign <- function(x, align=c("procrustes", "cloud", "canvas", "none"), to
     lay <- merged
   }
   x$layouts <- lay
+  if(length(vectors)) # in the order of the planes
+    x$vectors <- netCoinVectors(vectors[intersect(names(lay), names(vectors))])
   # every plane, the aligned ones included, with the titles of its axes, unless the object
   # states one pair for all of them
   if(length(lay) > 1 && is.null(x$options$axesLabels)) x <- planesAxesLabels(x)

@@ -28,6 +28,8 @@ rotationLayout <- function(layouts) {
 ## rotationAxes ----
 # The plane of the first nfactors components of a principal components analysis once rotated,
 # one row per case, as list(varimax=matrix) ready for addAxes, or NULL when it cannot be made.
+# Its attribute "solutions" holds every rotation made as list(scores, pct), with all its
+# components together.
 # ff: the components surScat extracted; vm: the standardized active variables they come from;
 # eig: the full spectrum of eigenvalues; weight: that of the cases (NULL when there is none).
 # The components are brought to unit variance before rotating (the loadings are then the
@@ -63,7 +65,7 @@ rotationAxes <- function(ff, vm, eig, weight, nfactors, rotations, type, quiet=F
 
   Z <- sweep(ff[, seq_len(k), drop=FALSE], 2, sqrt(eig[seq_len(k)]), "/")
   L <- corr(vm, Z, weight=weight)
-  out <- list()
+  out <- solutions <- list()
   for(rot in rotations) {
     # all three are orthogonal rotations of the loadings with Kaiser's normalization, and L %*% Th
     # gives the rotated loadings, so the scores are rotated by the same matrix
@@ -88,6 +90,10 @@ rotationAxes <- function(ff, vm, eig, weight, nfactors, rotations, type, quiet=F
     pct    <- colSums(load^2)/ncol(vm)*100 # of the variance of the variables, as for the main plane
     colnames(scores) <- sprintf("RC%d (%.1f%%)", seq_len(k), pct)
     rownames(scores) <- rownames(ff)
+    # every component of the solution together, for the loadings
+    whole <- scores
+    colnames(whole) <- paste0("RC", seq_len(k))
+    solutions[[rot]] <- list(scores=whole, pct=unname(pct))
     if(k == 2) out[[rot]] <- scores
     else { # a plane for every pair of rotated components, as one pair alone is a mere projection
       pairs <- utils::combn(k, 2)
@@ -95,5 +101,6 @@ rotationAxes <- function(ff, vm, eig, weight, nfactors, rotations, type, quiet=F
         out[[paste0(rot, " ", pairs[1, j], "-", pairs[2, j])]] <- scores[, pairs[, j], drop=FALSE]
     }
   }
+  attr(out, "solutions") <- solutions
   out
 }

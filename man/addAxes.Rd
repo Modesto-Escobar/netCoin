@@ -52,6 +52,14 @@ by case are collapsed into patterns, by their (weighted) mean, when surScat was 
 \code{weight} states otherwise: a plane added to a weighted scattergram is therefore comparable
 with the one already drawn without having to repeat the weights.
 
+When the object holds a biplot (see the biplot argument of \link{surScat}), \code{$vectors} also
+gets an entry for every plane added whose coordinates are given for every case, computed with
+\code{weight} when it holds one value per case, and with the weights surScat was called with
+otherwise. A plane given by pattern, or by node of a sample of the cases, gets none, since its
+entry could only be approximated. The entry of a plane named "tsne", "umap" or "nmf" holds the
+category points alone, as a straight arrow would mean nothing on it, and is left out when no
+variable of the biplot is qualitative.
+
 They must therefore hold one row per node, or one per case when the nodes are patterns. Anything
 else is an error, which is also what happens when surScat capped the nodes through its
 \code{maxN} argument: the node table then holds a random sample of the cases, or of the patterns,

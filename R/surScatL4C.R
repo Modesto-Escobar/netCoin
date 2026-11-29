@@ -199,12 +199,26 @@ addL4C <- function(xnc, found, idx=NULL, kept=NULL, caseWeight=NULL, sort=TRUE,
     xnc <- addClusters(xnc, as.data.frame(lapply(found$clusters, function(cl) cl[sel]),
                                           check.names=FALSE),
                        sort=sort, maxGroups=NULL)
-  if(length(found$axes))
+  if(length(found$axes)) {
+    held <- names(currentLayouts(xnc))
     xnc <- addAxes(xnc, lapply(found$axes, function(a) a[sel, , drop=FALSE]),
                    axesLabels=axesLabels)
+    # the biplot of the added planes rests on every case, those maxN left out included
+    bd <- attr(xnc, "biplotData")
+    if(!is.null(bd)) {
+      added <- setdiff(names(xnc$layouts), held) # in the order of found$axes
+      vectors <- unclass(xnc$vectors)
+      for(j in seq_along(added))
+        vectors[[added[j]]] <- planeVectors(found$axes[[j]], bd,
+          pointsOnly=tolower(names(found$axes)[j]) %in% nonLinearPlanes)
+      xnc$vectors <- netCoinVectors(vectors)
+    }
+  }
 
   attr(xnc, "caseToPattern") <- saved$map
   attr(xnc, "caseWeight")    <- saved$weight
+  # with no map to go with them, as under maxN, the groups of the cases are not kept either
+  if(is.null(saved$map)) attr(xnc, "caseGroups") <- NULL
   # the centroids are worked out again with the attributes the object keeps, as any later
   # addClusters or addAxes will
   if(length(attr(xnc, "clusterColumns"))) {

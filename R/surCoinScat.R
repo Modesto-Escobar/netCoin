@@ -249,7 +249,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
                      layouts=NULL, suffix=NULL, alignTo=NULL,
                      nclusters=2, clusterOn=c("factors", "variables"), scaleClusters=NULL, nstart=25,
                      clusterIndex=c("ch", "silhouette", "bic"), sortClusters=TRUE,
-                     clusters=NULL, force_execution=FALSE, ...) {
+                     clusters=NULL, force_execution=FALSE, biplot=FALSE, ...) {
   statedvPatterns <- !missing(vPatterns) # kept, as vPatterns itself may be modified below
   if(statedvPatterns) patterns <- TRUE # stating vPatterns implies patterns=TRUE
   clusterOn <- match.arg(clusterOn)
@@ -371,6 +371,14 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   # a variable plotted on an axis takes part in the analysis as an illustrative one, so that it
   # goes through the complete-cases filter below and stays aligned with the factorial coordinates
   variables <- union(variables, na.omit(c(xAxis$variable, yAxis$variable)))
+  # the variables of the biplot: none, the active ones, or those named
+  biVars <- if(is.null(biplot) || isFALSE(biplot)) character(0)
+            else if(isTRUE(biplot)) active
+            else if(is.character(biplot)) unique(unname(biplot))
+            else stop("biplot must be TRUE, FALSE or the names of variables")
+  if(!all(biVars %in% variables))
+    stop("biplot names variables which are not among variables: ",
+         toString(setdiff(biVars, variables)))
   keep <- complete.cases(data[,variables, drop=FALSE])
   if(!is.null(weight)) keep <- keep & !is.na(weight)
   # Only the cases complete over every variable are analysed, and variables defaults to every
@@ -495,6 +503,12 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     sc <- if(!is.na(ax$scale)) ax$scale else is.na(ax$variable) && scaleAxes
     if(sc && stats::sd(cc[,j])>0) cc[,j] <- (cc[,j]-mean(cc[,j]))/stats::sd(cc[,j])
   }
+  # the biplot is read off the cases as plotted, before they are collapsed, sampled or jittered
+  biData <- if(length(biVars)) biplotData(B, biVars, active, type, caseWeight)
+  mainVectors <- if(!is.null(biData)) planeVectors(cc, biData)
+  # and how those variables, the active ones in any case, relate to every factor extracted
+  loadData <- biplotData(B, union(active, biVars), active, type)
+  loadings <- factorLoadings(ff, loadData, eig, pctvar, type, caseWeight)
   cm <- if(clusterOn=="variables") vm else fm
   # k-means weighs every column by its own spread, so a dominant first factor would cut the
   # groups along it alone and they would read as bands on a plot whose axes are standardized.
@@ -628,6 +642,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   }
   idx <- NULL # will hold case-to-pattern mapping if patterns=TRUE
   shares <- NULL # and the cases of every group in every pattern
+  caseGroups <- NULL # and the group of every case, which the patterns no longer tell
   if(patterns) { # collapse cases sharing a vPatterns response pattern into a single node
     key <- do.call(paste, c(D[, vPatterns, drop=FALSE], sep="\r"))
     idx <- match(key, key[!duplicated(key)]) # 1..N group id, in order of first appearance
@@ -641,6 +656,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     # the (weighted) cases of every k-means group in every pattern, for the centroids of the
     # groups, which a pattern spanning several of them takes part in with the cases of each
     shares <- lapply(setNames(gCols, gCols), function(v) clusterShares(idx, length(groups), B[[v]], weight))
+    caseGroups <- lapply(setNames(gCols, gCols), function(v) B[[v]])
     newB <- B[!duplicated(idx), , drop=FALSE] # one row per pattern; overwritten below except for vPatterns
     for(v in setdiff(names(B), vPatterns)) {
       if(v %in% gCols) { # a collapsed pattern can span several k-means groups: keep all of them
@@ -768,6 +784,11 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     attr(xnc, "caseToPattern") <- idx
     # the weights that collapsed the patterns, so that addAxes can collapse the same way
     if(!is.null(caseWeight)) attr(xnc, "caseWeight") <- caseWeight
+  } else if(!is.null(weight)) {
+    # Without that mapping (nodes which are cases, or a sample of the nodes) what every node
+    # drawn weighs is recorded as it is: the weight of its case, or the (weighted) cases of its
+    # pattern. An unweighted scattergram of cases needs none, as every node counts once
+    attr(xnc, "nodeWeight") <- as.numeric(if(is.null(kept)) weight else weight[kept])
   }
   # Which nodes were drawn out of how many, so that the mismatch can be explained, and so
   # that the caller can pull the sampled data out of the object to work on it
@@ -775,11 +796,19 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     attr(xnc, "sampledNodes") <- kept
     attr(xnc, "sampledFrom")  <- nAll
   }
+  # The variables on the plane just drawn, under the name currentLayouts gives it, and the
+  # cases they come from, so that addAxes can place them on the planes it adds
+  if(!is.null(biData)) {
+    xnc$vectors <- netCoinVectors(setNames(list(mainVectors), names(currentLayouts(xnc))[1]))
+    attr(xnc, "biplotData") <- biData
+  }
   # Record which columns hold clusterizations, so that replaceClusters knows what to
   # remove without having to guess it from the column names
   if(length(gCols)) {
     attr(xnc, "clusterColumns") <- gCols
     if(!is.null(shares)) attr(xnc, "clusterShares") <- shares
+    # the group of every case, along with the case-to-pattern map it goes with
+    if(length(caseGroups) && is.null(kept)) attr(xnc, "caseGroups") <- caseGroups
     # The centroid of every k-means group, on the plane just drawn, kept under the same
     # name currentLayouts gives that plane so that addAxes and addClusters can extend it.
     xnc$clusters <- currentClusters(xnc)
@@ -794,9 +823,11 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
                l4cRun(l4cData, l4cLay, l4cMeth, ksUsed, seed=seed, force_execution=force_execution)
              else list(axes=list(), clusters=list())
     # the rotated planes come first among those added, as they are of the very components
-    found$axes <- c(rotationAxes(ff, vm, eig, caseWeight, nfactors, rotLay, type,
-                                 quiet=any(tolower(layouts) == "all"),
-                                 asked=if(is.character(layouts)) rotationName(layouts)), found$axes)
+    rotated <- rotationAxes(ff, vm, eig, caseWeight, nfactors, rotLay, type,
+                            quiet=any(tolower(layouts) == "all"),
+                            asked=if(is.character(layouts)) rotationName(layouts))
+    loadings <- rotatedLoadings(loadings, attr(rotated, "solutions"), loadData, caseWeight)
+    found$axes <- c(rotated, found$axes)
     if(length(latentM)) {
       # the BIC of nclusters="auto" has estimated it already, for every number of groups weighed
       if(is.null(latentFound) || clusterIndex!="bic")
@@ -811,6 +842,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     xnc <- addL4C(xnc, found, idx=idx, kept=kept, caseWeight=caseWeight, sort=sortClusters,
                   suffix=suffix, alignTo=alignTo, axesLabels=if(statedLabels) NA)
   }
+  attr(xnc, "loadings") <- loadings # read by scatTables
   # the index behind nclusters="auto", for every number of groups it weighed
   if(!is.null(kIndex)) attr(xnc, "clusterIndex") <- kIndex
   return(xnc)

@@ -291,6 +291,115 @@ clusterShares <- function(node, nNodes, group, w=NULL) {
 }
 
 
+## groupLabels ----
+# The labels the groups of a clusterization of pattern nodes bear now. clusterShares and
+# caseGroups keep those they had when they were recorded, and the column of the node table may
+# have been relabelled since (levels(S$nodes[[cl]]) <- ...).
+# column: the node column. held: the labels recorded, in group order. present: a logical matrix
+# with one row per node and one column per group, TRUE for the groups the node holds cases of
+# (a group whose cases weigh nothing may be missing from it).
+# Returns the current labels, aligned with held, or NULL when the column no longer shows those
+# groups: it has been replaced, or its groups merged or reordered along with their levels.
+groupLabels <- function(column, held, present) {
+  if(is.null(column) || length(column) != nrow(present)) return(NULL)
+  # the groups lead the levels, in order (see patternGroups)
+  k <- length(held)
+  top <- if(is.factor(column) && nlevels(column) >= k) levels(column)[seq_len(k)]
+  if(any(grepl("|", top, fixed=TRUE))) top <- NULL
+  # as recorded: every node names the groups it holds, and no label but theirs. A new name
+  # among the levels standing for a single group tells of a change even then, since the nodes
+  # may all hold several groups, whose combinations a relabelling of the groups leaves as
+  # they were
+  alone <- if(is.factor(column)) levels(column)[!grepl("|", levels(column), fixed=TRUE)]
+  if(!length(setdiff(alone, held))) {
+    parts <- strsplit(as.character(column), "|", fixed=TRUE)
+    asRecorded <- !anyNA(as.character(column)) &&
+      all(vapply(seq_along(parts), function(i)
+        all(held[present[i, ]] %in% parts[[i]]) && all(parts[[i]] %in% held), NA))
+    if(asRecorded) return(held)
+  }
+  # relabelled: the level in the place of a group is its new name. It holds only if every
+  # node showing one of those levels holds cases of no other group, and no node holding
+  # several groups shows one of them
+  if(is.null(top)) return(NULL)
+  position <- as.integer(column)
+  if(anyNA(position)) return(NULL)
+  fits <- all(vapply(seq_along(position), function(i) {
+    g <- position[i]
+    if(g > k) return(TRUE)
+    !any(present[i, -g])
+  }, NA))
+  if(fits) top else NULL
+}
+
+
+## renameParts ----
+# Every value of x, a group or a combination of them ("Group: 2|Group: 1"), with the groups
+# named in from renamed as to
+renameParts <- function(x, from, to) {
+  vapply(strsplit(x, "|", fixed=TRUE), function(parts) {
+    m <- match(parts, from)
+    parts[!is.na(m)] <- to[m[!is.na(m)]]
+    paste(parts, collapse="|")
+  }, "")
+}
+
+
+## followRelabelling ----
+# Once the groups of a clusterization of pattern nodes have been relabelled through the levels
+# of its column (levels(S$nodes[[cl]])[1:k] <- ...), bring along what still bears their old
+# names: the combinations the column holds, which the page would otherwise take for groups of
+# their own, and the labels kept in clusterShares and caseGroups, so that the groups can be
+# relabelled again later. A column no longer showing the groups recorded (merged, reordered
+# or replaced) is left as it is, with a warning.
+followRelabelling <- function(x) {
+  shares     <- attr(x, "clusterShares")
+  caseGroups <- attr(x, "caseGroups")
+  for(cl in intersect(names(shares), names(x$nodes))) {
+    sh <- shares[[cl]]
+    if(nrow(sh) != nrow(x$nodes)) next
+    held   <- colnames(sh)
+    column <- x$nodes[[cl]]
+    labels <- groupLabels(column, held, sh > 0)
+    if(is.null(labels)) {
+      warning("the column \"", cl, "\" no longer shows the groups it was made of, so it is",
+              " taken as it stands, with the first group of every combination. Groups cannot",
+              " be merged or reordered through its levels: see addClusters.", call.=FALSE)
+      next
+    }
+    if(identical(labels, held)) next
+    lv <- levels(column)
+    combined <- seq_along(lv) > length(held)
+    lv[combined] <- renameParts(lv[combined], held, labels)
+    x$nodes[[cl]] <- factor(lv[as.integer(column)], levels=unique(lv),
+                            ordered=is.ordered(column))
+    colnames(shares[[cl]]) <- labels
+    if(!is.null(caseGroups[[cl]]))
+      levels(caseGroups[[cl]]) <- renameParts(levels(caseGroups[[cl]]), held, labels)
+  }
+  attr(x, "clusterShares") <- shares
+  attr(x, "caseGroups")    <- caseGroups
+  x
+}
+
+
+## caseGroupsNow ----
+# The group of every case of a clusterization collapsed into patterns, as an ordered factor
+# bearing the labels its groups have now. NULL when the object does not keep it (it was not
+# given case by case, maxN drew a sample, or the object was built before it was kept) or when
+# the node column no longer shows those groups.
+caseGroupsNow <- function(x, cl) {
+  cases <- attr(x, "caseGroups")[[cl]]
+  idx   <- attr(x, "caseToPattern")
+  if(is.null(cases) || is.null(idx) || length(cases) != length(idx)) return(NULL)
+  node <- factor(idx, levels=seq_len(nrow(x$nodes)))
+  present <- unclass(table(node, cases)) > 0
+  labels <- groupLabels(x$nodes[[cl]], levels(cases), present)
+  if(is.null(labels)) return(NULL)
+  factor(labels[as.integer(cases)], levels=labels, ordered=TRUE)
+}
+
+
 ## groupWeights ----
 # What every node weighs in every group of one clusterization: a matrix with one row per node
 # and one column per group, named by its label, from which every centroid and every group mean
@@ -307,7 +416,11 @@ clusterShares <- function(node, nNodes, group, w=NULL) {
 groupWeights <- function(scatObj, cl, w=NULL, stated=FALSE) {
   n  <- nrow(scatObj$nodes)
   sh <- attr(scatObj, "clusterShares")[[cl]]
-  if(!is.null(sh) && nrow(sh) == n) {
+  # the groups go by the labels the column shows now; when it no longer shows them, what was
+  # recorded does not describe it, and its own values are read below
+  labels <- if(!is.null(sh) && nrow(sh) == n) groupLabels(scatObj$nodes[[cl]], colnames(sh), sh > 0)
+  if(!is.null(labels)) {
+    colnames(sh) <- labels
     if(stated && !is.null(w)) {
       tot <- rowSums(sh)
       sh  <- sh/ifelse(tot > 0, tot, 1)*w
@@ -348,8 +461,9 @@ groupMeans <- function(X, W) {
 # name joining the two with a dot, as in "kmeans(3).petals"; each entry is a matrix with one row
 # per group and its centroid coordinates.
 # weights: as layoutWeights takes them; NULL counts cases per pattern where the nodes are
-# patterns, so that a cluster's centroid is not skewed towards its smaller patterns. How a
-# pattern spanning several groups takes part in them is told under groupWeights.
+# patterns, so that a cluster's centroid is not skewed towards its smaller patterns, and takes
+# the case weights of a weighted analysis whose nodes are cases. How a pattern spanning
+# several groups takes part in them is told under groupWeights.
 currentClusters <- function(scatObj, weights=NULL) {
   cols    <- intersect(attr(scatObj, "clusterColumns"), names(scatObj$nodes))
   layouts <- if(length(cols)) currentLayouts(scatObj) else list()
@@ -546,6 +660,11 @@ addOneCluster <- function(scatObj, clusters, name=NULL, sort=TRUE, weight=NULL, 
         }
       }
 
+      # weights given case by case, as the groups are, weigh each pattern with what its cases
+      # add up to when the groups are sorted
+      if(!is.null(weight) && length(weight) == length(idx))
+        weight <- vapply(groups, function(i) sum(weight[i]), numeric(1))
+
       collapseReport <- list(
         nPatterns = length(groups),
         nCases = length(clusters),
@@ -716,8 +835,12 @@ addOneCluster <- function(scatObj, clusters, name=NULL, sort=TRUE, weight=NULL, 
   # Add the new cluster column
   scatObj$nodes[[name]] <- cl_factor
 
-  # The (weighted) cases of every group in every pattern, as the group of each case is known
-  # only here, for the centroids of the groups (see currentClusters)
+  # The group of every case, and the (weighted) cases of every group in every pattern, for the
+  # centroids of the groups (see currentClusters), as the group of each case is known only
+  # here. A clusterization given node by node has none to record: every case of a pattern
+  # takes the group of its pattern
+  caseGroups <- attr(scatObj, "caseGroups")
+  caseGroups[[name]] <- NULL
   if(!is.null(collapseReport)) {
     caseNum <- if(!is.null(sortedValues)) as.character(match(caseClusters, sortedValues))
                else caseClusters
@@ -725,13 +848,15 @@ addOneCluster <- function(scatObj, clusters, name=NULL, sort=TRUE, weight=NULL, 
     nums <- nums[order(as.integer(nums))]
     caseLabel <- factor(caseNum, levels=nums,
                         labels=vapply(nums, function(val) paste0(groupWord, ": ", shown(val)),
-                                      character(1), USE.NAMES=FALSE))
+                                      character(1), USE.NAMES=FALSE), ordered=TRUE)
+    caseGroups[[name]] <- caseLabel
     cw <- attr(scatObj, "caseWeight")
     if(!is.null(cw) && length(cw) != length(caseIdx)) cw <- NULL
     shares <- attr(scatObj, "clusterShares")
     shares[[name]] <- clusterShares(caseIdx, nrow(scatObj$nodes), caseLabel, cw)
     attr(scatObj, "clusterShares") <- shares
   }
+  attr(scatObj, "caseGroups") <- if(length(caseGroups)) caseGroups
 
   # Record it as a clusterization, so that replaceClusters knows what to remove
   # without having to guess it from the column names
@@ -772,6 +897,11 @@ replaceClusters <- function(scatObj, clusters, name=NULL, sort=TRUE, weight=NULL
     if(length(shares)) {
       shares <- shares[setdiff(names(shares), clusterCols)]
       attr(scatObj, "clusterShares") <- if(length(shares)) shares
+    }
+    caseGroups <- attr(scatObj, "caseGroups")
+    if(length(caseGroups)) {
+      caseGroups <- caseGroups[setdiff(names(caseGroups), clusterCols)]
+      attr(scatObj, "caseGroups") <- if(length(caseGroups)) caseGroups
     }
   }
 

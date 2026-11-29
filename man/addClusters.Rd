@@ -19,7 +19,8 @@ clustering object (kmeans, poLCA, tidyLPA, looking4clusters).}
 \item{name}{name of the new cluster column. 'clusters' by default. When several
 clusterizations are added at once, each column keeps its own name, and 'name' becomes a prefix.}
 \item{sort}{sort clusters if requested (by mean coordinate on first layout axis).}
-\item{weight}{a vector of weights.}
+\item{weight}{a vector of weights, used to sort the groups: one per node or, where the clusters
+are given case by case and the nodes are patterns, one per case as well.}
 \item{sourceData}{optional data.frame for validation that clusters are in correct order.}
 \item{which}{clusterization to take when 'clusters' is a 'looking4clusters' object, given as
 a name or an index. Methods run for several numbers of groups yield their optimal solution,
@@ -75,10 +76,38 @@ pattern spanning several groups keeps in its column the compound value (as in
 "Group: 1|Group: 2"), but there is still one centroid per group: the pattern takes part in the
 centroid of each group it spans with the (weighted) cases it holds of that group. These counts,
 one matrix per clusterization with a row per node and a column per group, are kept in the
-attribute "clusterShares" of the object, since the group of every case is no longer known once
-the cases are collapsed. \code{$clusterMeans} is updated as well, with the mean of every group of
+attribute "clusterShares" of the object, since the nodes no longer tell the group of every case
+once the cases are collapsed. That group is kept apart in the attribute "caseGroups", a list
+with one factor per clusterization given case by case (the k-means ones of surScat included)
+and one value per case, in the order of the "caseToPattern" map, and so not where maxN has
+drawn a sample; \link{clusterMatch} and \link{clusterAgree} compare with it. \code{$clusterMeans} is updated as well, with the mean of every group of
 every clusterization on every numeric variable of the node table (see \link{surScat}). Printing \code{$clusters}, on its own or as part of the object, only states how many
 clusterizations and planes it covers.
+
+\subsection{Naming and merging groups}{
+The groups of a clusterization lead the levels of its column, in the order of their numbers, so
+they are named through those levels, followed by a call to \link{addNetCoin}, which computes
+the centroids again, as in:
+
+\preformatted{levels(S$nodes[["z"]])[1:3] <- c("low", "mid", "high")
+S <- addNetCoin(S, color="z")}
+
+Where the nodes are patterns, the levels after those of the groups are the combinations held by
+the patterns spanning several of them (as in "Z: 1|Z: 2"). Only the groups need to be named:
+\link{addNetCoin} rewrites the combinations with the new names, which the graph would otherwise
+show next to the old ones. Names cannot contain "|".
+
+Where the nodes are patterns, groups cannot be merged or reordered through the levels, as the
+combinations could no longer be told apart; \link{addNetCoin} warns when it finds that done.
+To merge them, recode the group of every case and add the result as a further clusterization,
+which may then be named as above. For instance, to merge the second and third groups of "z":
+
+\preformatted{g <- as.integer(attr(S, "caseGroups")[["z"]])
+S <- addClusters(S, c(1, 2, 2)[g], name="merged", sort=FALSE)}
+
+An object whose maxN has drawn a sample of the patterns does not keep the group of every case,
+so there the recoding must start from the data the groups were made of.
+}
 }
 \author{
 Modesto Escobar, Department of Sociology and Communication, University of Salamanca.

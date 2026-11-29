@@ -191,6 +191,13 @@ print.netCoin <- function(x, ...) {
   if(is.data.frame(x$nodes) && all(c("fx","fy") %in% names(x$nodes)))
     cat("Planes: ", paste(names(currentLayouts(x)), collapse=", "), "\n", sep="")
 
+  # the variables of the biplot, if any, and the planes holding them
+  if(length(x$vectors)) {
+    variables <- unique(unlist(lapply(unclass(x$vectors), function(v) v$items$variable)))
+    cat("Biplot: ", paste(variables, collapse=", "), "  ($vectors, on ", length(x$vectors),
+        if(length(x$vectors) == 1) " plane)" else " planes)", "\n", sep="")
+  }
+
   invisible(x)
 }
 
@@ -315,10 +322,11 @@ addNetCoin <- function(x, ...){
     # netCoin builds the object anew out of its arguments, so whatever is not one of them
     # has to be carried over: the planes addAxes added, which live in $layouts, the cluster
     # centroids on each of them, which live in $clusters, and the attributes surScat attaches
-    # to say how the nodes stand for the cases (caseToPattern, caseWeight, sampledNodes,
-    # sampledFrom) or which columns hold clusterizations. Without this, a call meant to change
-    # a colour silently cost the object its second plane, its cluster centroids, its ability
-    # to collapse a case-level clusterization, and the guards maxN relies on.
+    # to say how the nodes stand for the cases (caseToPattern, caseWeight, nodeWeight,
+    # sampledNodes, sampledFrom), the groups of the cases (caseGroups, clusterShares) or which
+    # columns hold clusterizations. Without this, a call meant to change a colour silently
+    # cost the object its second plane, its cluster centroids, its ability to collapse a
+    # case-level clusterization, and the guards maxN relies on.
     # A caller replacing the nodes themselves is taken at its word: none of that survives a
     # node table of another length, so it is not carried over.
     if(identical(nrow(net$nodes), nrow(x$nodes))) {
@@ -329,12 +337,22 @@ addNetCoin <- function(x, ...){
         }
         if(length(x$clusters) && !length(net$clusters))
           net$clusters <- x$clusters
+        # and the biplot of the variables on those planes
+        if(length(x$vectors) && !length(net$vectors))
+          net$vectors <- x$vectors
       }
       # the group means on the variables depend on the nodes alone, not on the planes
       if(length(x$clusterMeans) && !length(net$clusterMeans))
         net$clusterMeans <- x$clusterMeans
       for(a in setdiff(names(attributes(x)), names(attributes(net))))
         attr(net, a) <- attr(x, a)
+      # a lone plane may take its name from the titles of its axes, which this call may have
+      # changed (planeName, among the attributes just restored, settles it otherwise): the
+      # entry of the biplot follows suit
+      if(length(net$vectors) == 1 && !length(net$layouts))
+        names(net$vectors) <- names(currentLayouts(net))
+      # Groups relabelled in a pattern column take their combinations with them
+      net <- followRelabelling(net)
       # The centroids are keyed by the labels the groups bore when they were computed. A
       # caller who relabels a clusterization afterwards (levels(S$nodes[[cl]]) <- ...) leaves
       # them keyed by names no node holds, and the browser, which builds the colour scale out

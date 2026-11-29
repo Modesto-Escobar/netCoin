@@ -28,8 +28,9 @@ the node table.}
 holding one value per node or per case. NULL (default) weighs every node by the cases it
 stands for when the nodes are patterns, and counts one per unit otherwise. \code{weights=1}
 forces the plain count of nodes.}
-\item{modal}{where the nodes are patterns, whether to keep the modal group of each pattern.
-See \code{\link{clusterMatch}}.}
+\item{modal}{where the nodes are patterns and the group of every case is not at hand, whether
+to compare the modal group of each pattern (TRUE, the default) or to leave out the patterns
+spanning several groups. See \code{\link{clusterMatch}}.}
 \item{sort}{the column to sort the result by, from the largest down; a vector of names sorts
 by all of them at once. The prefix "-" turns one column around. NULL (default) keeps the order
 the classifications came in.}
@@ -55,7 +56,8 @@ grows with the discrepancy. \code{VI.n} divides it by log(N) to keep it between 
 when sorting that in these two the small value is the good one, so \code{sort="-VI"} is
 usually what is wanted.
 
-Where the nodes are patterns, weighting and modal groups work just as in
+Where the nodes are patterns, the weighting, the comparison case by case with the group kept
+for every case, and the modal groups taken where it is not, work just as in
 \code{\link{clusterMatch}}. Weights are taken to be on a scale of cases, which is what the
 default weighting yields: the count of pairs behind ARI is extended continuously, and weights
 given as proportions would make it meaningless.

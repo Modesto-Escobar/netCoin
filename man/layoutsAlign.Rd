@@ -11,7 +11,10 @@ When \code{x} is a 'netCoin' object, the same object with the aligned planes in 
 original ones in its \code{$layouts} (or each one next to its original, when \code{suffix} is
 given), the
 first plane also as its fx/fy columns, and the cluster
-centroids in \code{$clusters} computed again on the new coordinates. The details of the
+centroids in \code{$clusters} computed again on the new coordinates, and the entries of
+\code{$vectors} (see the biplot argument of \link{surScat}), if any, moved along with their
+planes: their origin and category points as the cases are, and the coefficients of the vectors
+so that their inner product with the cases stays the same. The details of the
 alignment go in its attribute "alignment".
 
 When \code{x} is a list of planes, a named list holding the aligned ones, with those details as

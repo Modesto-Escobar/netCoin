@@ -20,7 +20,7 @@ clustering object (kmeans, poLCA, tidyLPA, looking4clusters).}
 \item{name}{name of the new cluster column. 'clusters' by default. When several
 clusterizations are added at once, each column keeps its own name, and 'name' becomes a prefix.}
 \item{sort}{sort clusters if requested (by mean coordinate on first layout axis).}
-\item{weight}{a vector of weights.}
+\item{weight}{a vector of weights, used to sort the groups, as in \code{\link{addClusters}}.}
 \item{sourceData}{optional data.frame for validation that clusters are in correct order.}
 \item{which}{clusterization to take when 'clusters' is a 'looking4clusters' object, given as
 a name or an index. Methods run for several numbers of groups yield their optimal solution,

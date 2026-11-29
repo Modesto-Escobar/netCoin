@@ -160,25 +160,31 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
   idx    <- attr(x, "caseToPattern")     # the pattern (row of nodes) every case fell into
   nCases <- if(is.null(idx)) NULL else length(idx)
 
-  # Where the nodes are patterns, surScat keeps in every cluster column all the groups the
-  # pattern spans ("Group: 2|Group: 1"), ordered from the commonest down, and does not keep
-  # which group each case went to. The only comparable thing is then the modal group, which
-  # is the first of the list.
+  # Where the nodes are patterns, a column holds all the values the pattern spans ("Group:
+  # 2|Group: 1"), ordered from the commonest down. The clusterizations given case by case keep
+  # the group of every case (see caseGroupsNow) and are compared with it. For the rest (any
+  # other column, an object built before the groups of the cases were kept, patterns sampled
+  # by maxN) the only comparable thing is the modal value, which is the first of the list;
+  # with modal=FALSE the patterns spanning several are left out.
+  patterned <- !is.null(idx) || !is.null(attr(x, "clusterShares"))
   spanning <- integer(0)
   modalize <- function(z, nm) {
-    if(is.null(idx) || !is.character(z)) return(z)
-    n <- sum(grepl("|", z, fixed=TRUE))
-    if(n) {
-      spanning[nm] <<- n
-      if(modal) z <- sub("\\|.*$", "", z)
-    }
-    z
+    if(!patterned || !(is.character(z) || is.factor(z))) return(z)
+    value <- as.character(z)
+    several <- !is.na(value) & grepl("|", value, fixed=TRUE)
+    if(!any(several)) return(z)
+    spanning[nm] <<- sum(several)
+    if(modal) value <- sub("\\|.*$", "", value)
+    else value[several] <- NA
+    if(!is.factor(z)) return(value)
+    # the order of the levels is that of the groups, which the first value of each one keeps
+    factor(value, levels=intersect(unique(sub("\\|.*$", "", levels(z))), value))
   }
 
   # the model, and with it the unit of analysis
-  if(is.character(model) && length(model) == 1L && model %in% names(nodes)) {
+  modelColumn <- is.character(model) && length(model) == 1L && model %in% names(nodes)
+  if(modelColumn) {
     modelName <- model
-    modelVec  <- modalize(nodes[[model]], model)
     unit      <- "nodes"
   } else {
     # a single name that is no column of the node table would fall through as a vector of one
@@ -201,6 +207,33 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
               nNodes, ")", if(!is.null(nCases)) paste0(" or one per case (", nCases, ")"),
               " was expected.", sampledNote(x))
   }
+
+  # the candidates
+  if(is.null(columns)) {
+    columns <- attr(x, "clusterColumns")
+    if(is.null(columns))
+      columns <- names(nodes)[vapply(nodes, function(z) is.factor(z) || is.character(z), TRUE)]
+  }
+  columns <- intersect(columns, names(nodes))
+  columns <- setdiff(columns, modelName)
+
+  # Where any classification compared keeps the group of every case, the comparison goes case
+  # by case, with those groups; every other one gives each case what its pattern holds
+  involved <- c(if(modelColumn) modelName, columns)
+  byCase <- list()
+  if(!is.null(idx) && !is.data.frame(x))
+    for(cl in involved) byCase[[cl]] <- caseGroupsNow(x, cl)
+  # a model stated case by case takes weights as such; otherwise they may be stated by node
+  caseModel <- unit == "cases"
+  if(length(byCase)) unit <- "cases"
+
+  if(modelColumn) {
+    modelVec <- byCase[[modelName]]
+    if(is.null(modelVec)) {
+      modelVec <- modalize(nodes[[modelName]], modelName)
+      if(unit == "cases") modelVec <- modelVec[idx]
+    }
+  } else if(unit == "cases" && !caseModel) modelVec <- modelVec[idx]
   modelVec <- droplevels(as.factor(modelVec))
   k <- nlevels(modelVec)
   if(k < 2L) stop(who, ": the model must hold at least 2 categories")
@@ -219,7 +252,11 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
       w  <- as.vector(tapply(cw, factor(idx, levels=seq_len(nNodes)), sum))
       w[is.na(w)] <- 0
       wSource <- if(is.null(caseW)) "cases per pattern" else "cases per pattern (caseWeight)"
-    } else w <- NULL
+    } else {
+      # nodes which are cases of a weighted analysis, or a sample drawn by maxN
+      w <- nodeWeights(x, nNodes)
+      if(!is.null(w)) wSource <- "nodeWeight"
+    }
   } else {
     if(is.character(weights) && length(weights) == 1L) {
       if(!(weights %in% names(nodes)))
@@ -232,7 +269,15 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
     }
     if(!is.numeric(w)) stop(who, ": the weights must be numeric")
     n <- if(unit == "cases") nCases else nNodes
-    if(length(w) == 1L) w <- rep(w, n)
+    if(length(w) == 1L) w <- rep(w, if(unit == "cases" && !caseModel) nNodes else n)
+    if(unit == "cases" && !caseModel && length(w) == nNodes && nNodes != nCases) {
+      # weights given by node but a comparison by cases: what each node weighs is shared out
+      # among its cases, in the proportion of their weights, so that the node keeps it
+      cw  <- if(is.null(caseW)) rep(1, nCases) else caseW
+      tot <- as.vector(tapply(cw, factor(idx, levels=seq_len(nNodes)), sum))
+      w   <- w[idx]*cw/ifelse(tot[idx] > 0, tot[idx], 1)
+      wSource <- paste0(wSource, ", shared out among the cases of each pattern")
+    }
     if(length(w) != n) {
       if(unit == "nodes" && !is.null(nCases) && length(w) == nCases) {
         # weights given case by case but a comparison by nodes: they are added up
@@ -246,17 +291,10 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
   }
   if(!is.null(w) && any(w < 0, na.rm=TRUE)) stop(who, ": there are negative weights")
 
-  # the candidates
-  if(is.null(columns)) {
-    columns <- attr(x, "clusterColumns")
-    if(is.null(columns))
-      columns <- names(nodes)[vapply(nodes, function(z) is.factor(z) || is.character(z), TRUE)]
-  }
-  columns <- intersect(columns, names(nodes))
-  columns <- setdiff(columns, modelName)
-  # the classifications live in the nodes: where the comparison goes case by case, every node
-  # is spread over the cases it stands for
+  # the classifications live in the nodes: where the comparison goes case by case and the
+  # groups of the cases are not kept, every node is spread over the cases it stands for
   getCol <- function(cl) {
+    if(!is.null(byCase[[cl]])) return(byCase[[cl]])
     z <- modalize(nodes[[cl]], cl)
     if(unit == "cases") z[idx] else z
   }
@@ -269,8 +307,8 @@ matchSetup <- function(x, model, modelName, columns, weights, modal, sameK, who)
     if(!length(columns))
       stop(who, ": no classification holds ", k, " categories.",
            if(length(spanning) && !modal)
-             paste0(" There are ", length(spanning), " columns whose patterns span several",
-                    " groups; with modal=TRUE the modal group of each pattern is compared."))
+             paste0(" There are columns (", toString(names(spanning)), ") whose patterns span",
+                    " several groups; with modal=TRUE the modal group of each is compared."))
   } else if(!length(columns))
     stop(who, ": there is no classification to compare with")
 
@@ -317,9 +355,9 @@ reportSetup <- function(s, modal, who) {
     warning(who, ": ", paste0(names(s$spanning), " (", s$spanning, " patterns)", collapse=", "),
             if(length(s$spanning) > 1) " span" else " spans", " more than one group. ",
             if(modal)
-              paste0("The modal group of each pattern has been compared, which is all the",
-                     " object keeps: the cases of the pattern going to another group count",
-                     " as hits.")
+              paste0("The modal group of each pattern has been compared, as the groups of",
+                     " its cases are not at hand: those going to another group are counted",
+                     " in the modal one.")
             else "With modal=FALSE they are left out of the comparison.", call.=FALSE)
 }
 
