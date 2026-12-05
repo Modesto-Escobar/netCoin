@@ -6,7 +6,7 @@ allNet<-function(incidences, weight = NULL, subsample = FALSE, pairwise = FALSE,
                  procedures = "Haberman", criteria = "Z", Bonferroni = FALSE,
                  support = -Inf, minL = -Inf, maxL = Inf,
                  directed = FALSE, diagonal = FALSE, sortL = NULL, decreasingL = TRUE,
-                 igraph = FALSE, dir=NULL, ...)
+                 igraph = FALSE, dir=NULL, hideIsolated = FALSE, ...)
 {
   arguments <- list(...)
   arguments$dir<-dir
@@ -50,6 +50,7 @@ allNet<-function(incidences, weight = NULL, subsample = FALSE, pairwise = FALSE,
     arguments$layout <- layoutSpecial(arguments$layout, list(mc=function() layoutMCA(incidences),
                                                              pc=function() layoutPCA(C)))
     arguments$scenarios <- attr(C,"n")
+    if(isTRUE(hideIsolated)) arguments <- hideIsolatedNodes(arguments, arguments$name)
     xNx <- do.call(netCoin,arguments)
     if (igraph) return(toIgraph(xNx))
     else return(xNx)

@@ -9,7 +9,7 @@ glmCoin(formulas, data, weights=NULL, pmax=.05,
         robust=FALSE, showArrows=TRUE,
         color="variable", lwidth="s.value", lcolor="estimate",
         language=c("en","es","ca"),
-        igraph=FALSE, ...)
+        igraph=FALSE, linkBipolar=TRUE, hideNegative=FALSE, hideIsolated=FALSE, ...)
 }
 \arguments{
   \item{formulas}{
@@ -27,6 +27,9 @@ The possible families are \emph{gaussian} (default), \emph{poisson}, \emph{binom
   \item{lwidth}{Nodes' attribute to be used for widht of arrows ("s.value" by default).}
   \item{lcolor}{Nodes' attribute to be used for color of arrows ("estimate" by default).}
   \item{language}{Language of the graph controls.}
+  \item{linkBipolar}{If TRUE (default), the colour of the links distinguishes the sign of the effect. It only changes the colour scale: use \code{hideNegative} to remove the negative links.}
+  \item{hideNegative}{If TRUE, only the links with a positive effect are shown (those with \code{estimate>0}). Note that \code{linkBipolar=FALSE} only changes the colour scale and does not hide the negative links.}
+  \item{hideIsolated}{If TRUE, the nodes with no visible link (degree 0, after applying \code{pmax} and \code{hideNegative}) are hidden. The node table gets a \code{degree} column with the number of visible links, so it can also be used in \code{nodeFilter}. If no node has any link, nothing is hidden.}
   \item{igraph}{Produces an igraph object instead of a netCoin object if TRUE.}
   \item{...}{Any \link{netCoin} argument.}
 }

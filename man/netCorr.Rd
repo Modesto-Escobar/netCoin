@@ -16,7 +16,7 @@ netCorr(variables, weight=NULL, pairwise=FALSE,
         method="pearson",
         criteria="p", Bonferroni=FALSE, minL=0, maxL=Inf,
         sortL=NULL, decreasingL=TRUE,
-        igraph=FALSE, ...)
+        igraph=FALSE, hideNegative=FALSE, hideIsolated=FALSE, ...)
 }
 \arguments{
 \item{variables}{a data frame with at least two quantitative variables.}
@@ -34,6 +34,8 @@ netCorr(variables, weight=NULL, pairwise=FALSE,
 \item{sortL}{sort the list according to the values of a statistic. See below}
 \item{decreasingL}{order in a decreasing way.}
 \item{igraph}{Produces an igraph object instead of a netCoin object if TRUE}
+\item{hideNegative}{If TRUE, only the links with a positive effect are kept (those with \code{value>=0}).}
+\item{hideIsolated}{If TRUE, the nodes without any link (degree 0) are hidden. The nodes get a \code{degree} column that can also be used in \code{nodeFilter}. If no node has any link, nothing is hidden.}
 \item{...}{Any \link{netCoin} argument. Unless they are given, \code{linkBipolar=TRUE} (links of negative correlation are kept, and tested two-sided), \code{lcolor="value"}, \code{lwidth="value"} and \code{lweight="value"}.}
 }
 \details{

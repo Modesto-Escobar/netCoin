@@ -8,7 +8,7 @@ surCoin<-function(data,variables=names(data), commonlabel=NULL,
                   procedures="Haberman", criteria="Z", Bonferroni=FALSE,
                   support=-Inf, minL=-Inf, maxL=Inf,
                   directed=FALSE, diagonal=FALSE, sortL=NULL, decreasingL=TRUE,
-                  igraph=FALSE, coin=FALSE, dir=NULL, ...)
+                  igraph=FALSE, coin=FALSE, dir=NULL, hideIsolated=FALSE, ...)
 {
   arguments <- list(...)
   if((criteria=="Z" | criteria=="hyp") & maxL==Inf) maxL=.5
@@ -232,6 +232,7 @@ surCoin<-function(data,variables=names(data), commonlabel=NULL,
     }
     arguments$nodes <- O
     arguments$links <- E
+    if(isTRUE(hideIsolated)) arguments <- hideIsolatedNodes(arguments, name)
     xNx <- do.call(netCoin,arguments)
     if (igraph) {
       return(toIgraph(xNx))

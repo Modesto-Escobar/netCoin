@@ -17,7 +17,7 @@ allNet(incidences, weight = NULL, subsample = FALSE, pairwise = FALSE,
        support = -Inf, minL = -Inf, maxL = Inf,
        directed = FALSE, diagonal = FALSE, 
        sortL = NULL, decreasingL = TRUE,
-       igraph = FALSE, dir=NULL, ...)
+       igraph = FALSE, dir=NULL, hideIsolated = FALSE, ...)
 }
 \arguments{
   \item{incidences}{an incidence matrix or data frame with only 0/1 variables.}
@@ -41,6 +41,7 @@ allNet(incidences, weight = NULL, subsample = FALSE, pairwise = FALSE,
   \item{sortL}{sort the list according to the values of a statistic. See below.}
   \item{decreasingL}{order in a decreasing way.}
   \item{igraph}{Produces an igraph object instead of a netCoin object if TRUE.}
+  \item{hideIsolated}{If TRUE, the nodes without any link (degree 0) are hidden. The nodes get a \code{degree} column that can also be used in \code{nodeFilter}. If no node has any link, nothing is hidden.}
   \item{dir}{a "character" string representing the directory where the web files will be saved.}
   \item{...}{Any \link{netCoin} argument.}
 }

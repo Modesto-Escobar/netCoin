@@ -101,11 +101,12 @@ marginsTable <- function(G,
     stop("G$links does not include base-category contrasts; ",
          "rebuild G with the current version of glmCoin().")
 
-  varOf  <- setNames(nodes$variable,  nodes$name)   # node name -> variable
-  freqOf <- setNames(nodes$Frequency, nodes$name)   # node name -> frequency
-  pctOf  <- setNames(nodes[["%"]],    nodes$name)   # node name -> percentage
-  typeOf <- setNames(nodes$Type,      nodes$name)   # node name -> type
-  meanOf <- if (!is.null(nodes$Mean)) setNames(nodes$Mean, nodes$name)
+  nodeName <- .nodeNames(G)   # the column depends on the language ("name", "nombre", "nom")
+  varOf  <- setNames(nodes$variable,  nodeName)   # node name -> variable
+  freqOf <- setNames(nodes$Frequency, nodeName)   # node name -> frequency
+  pctOf  <- setNames(nodes[["%"]],    nodeName)   # node name -> percentage
+  typeOf <- setNames(nodes$Type,      nodeName)   # node name -> type
+  meanOf <- if (!is.null(nodes$Mean)) setNames(nodes$Mean, nodeName)
 
   # level the marginal effects are added to: the percentage of the category
   # for a qualitative response, the mean for a quantitative one. The '%' of a

@@ -3,6 +3,35 @@
 
 languages <- c("en","es","ca")
 
+# Names of the nodes of a netCoin object: the column is called "name", "nombre" or "nom" depending on
+# the language (see nameList), and the object records which one in options$nodeName.
+.nodeNames <- function(G){
+  col <- G$options$nodeName
+  if(is.null(col) || !col %in% names(G$nodes)) col <- "name"
+  G$nodes[[col]]
+}
+
+# Hides the nodes without any link (degree 0) of a network about to be drawn. 'arguments' are the
+# arguments of netCoin (nodes and links data frames), 'name' the column with the names of the nodes.
+# The degree is added to the nodes so that it can also be used in nodeFilter. If every node is
+# isolated nothing is hidden, so that the empty network can still be seen.
+hideIsolatedNodes <- function(arguments, name){
+  nodes <- arguments$nodes
+  links <- arguments$links
+  if(is.null(nodes) || is.null(links) || !(name %in% names(nodes))) return(arguments)
+  if(!is.null(links$hidden)) links <- links[!as.logical(links$hidden), , drop=FALSE]
+  src <- as.character(links$Source)
+  tgt <- as.character(links$Target)
+  deg <- vapply(as.character(nodes[[name]]), function(n) sum(src==n | tgt==n), numeric(1))
+  nodes$degree <- unname(deg)
+  arguments$nodes <- nodes
+  if(any(deg>0)){
+    arguments$nodeFilter <- if(is.null(arguments$nodeFilter)) "degree>0"
+                            else paste0("(", arguments$nodeFilter, ") & degree>0")
+  }
+  arguments
+}
+
 nameList <- c('name','nombre','nom')
 names(nameList) <- languages
 

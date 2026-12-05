@@ -103,7 +103,7 @@ coefTable <- function(G,
   hasInt <- any(vapply(allRows, function(d) any(d$term == "(Intercept)"), NA))
 
   ## Los Source politomicos vienen como "variable:categoria"; los dummies, planos.
-  varOf <- unlist(lapply(G, function(x) setNames(x$nodes$variable, x$nodes$name)))
+  varOf <- unlist(lapply(G, function(x) setNames(x$nodes$variable, .nodeNames(x))))
   varOf <- varOf[!duplicated(names(varOf))]
   vvar  <- ifelse(is.na(varOf[vars]), sub(":.*$", "", vars), varOf[vars])
   vcat  <- ifelse(grepl(":", vars), sub("^[^:]*:", "", vars), "")

@@ -63,7 +63,7 @@ edgeList <- function(data, procedures="Haberman", criteria="Z", level = .95, Bon
     }
   }
   else {
-    warning("Check max and min values")
+    warning("Check max and min values: no link meets the criteria (min, max, support); try relaxing them")
     return(NULL)
   }
   names(Mat)[names(Mat)=="Z"]<-"p(Z)"

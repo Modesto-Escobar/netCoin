@@ -3,7 +3,7 @@ glmCoin <- function(formulas, data, weights=NULL, pmax=.05,
         robust=FALSE, showArrows=TRUE,
         color="variable", lwidth="s.value", lcolor="estimate",
         language=c("en","es","ca"),
-        igraph=FALSE, ...) {
+        igraph=FALSE, linkBipolar=TRUE, hideNegative=FALSE, hideIsolated=FALSE, ...) {
   vcov <- stats::vcov
   if(robust){
     vcov <- "HC1"
@@ -29,13 +29,25 @@ glmCoin <- function(formulas, data, weights=NULL, pmax=.05,
   }
 
   prenet <- contr.gw(formulas, data=data, weights=weights, vcov=vcov, .keep_models=TRUE)
+  # A very strong effect gives p = 0 and s.value = -log2(p) = Inf, which cannot be drawn
+  # (rD3plot warns "Non-finite values not supported"): cap it at the largest finite value.
+  if(is.numeric(prenet$Links$s.value) && any(is.infinite(prenet$Links$s.value) & prenet$Links$s.value > 0))
+    prenet$Links$s.value[is.infinite(prenet$Links$s.value) & prenet$Links$s.value > 0] <- -log2(.Machine$double.xmin)
   coeffs <- eqCoefs(prenet$models)   # same order as 'equations': indexed positionally
   equations <- eqSummary(prenet$models, formulas)
   arguments <- list(nodes = prenet$Nodes, links = prenet$Links,
     showArrows=showArrows, color=color, linkFilter=paste0("p.value<",pmax),
-    lwidth=lwidth, lcolor=lcolor, language=language, ...)
-  if(is.null(arguments$linkBipolar)){
-    arguments$linkBipolar <- TRUE
+    lwidth=lwidth, lcolor=lcolor, language=language, linkBipolar=linkBipolar, ...)
+  if(isTRUE(hideNegative)){ # keep only the positive effects (linkBipolar only changes the colour scale)
+    arguments$linkFilter <- paste0("(", arguments$linkFilter, ") & estimate>0")
+  }
+  if(isTRUE(hideIsolated) && !is.null(arguments$links) && !is.null(arguments$nodes)){
+    # nodes without any visible link have degree 0: the 'degree' column lets nodeFilter hide them
+    lk <- arguments$links
+    shown <- if(nrow(lk)) eval(parse(text=arguments$linkFilter), lk, baseenv()) else logical(0)
+    arguments$links$hidden <- is.na(shown) | !shown   # same flag netCoin sets from linkFilter
+    arguments <- hideIsolatedNodes(arguments, "name")
+    arguments$links$hidden <- NULL
   }
   if(length(cleanedNamesIndex)){
     cleanedToOriginal <- originalNames[cleanedNamesIndex]
@@ -302,7 +314,7 @@ eqCoefs <- function(models, level = .95){
 logCoin<-function(data, variables=names(data), exogenous=NULL, noFirstCat=NULL, weight=NULL, 
                   order=2, pairwise=FALSE, twotails=FALSE, pmax=.05,
                   frequency=FALSE, percentage=FALSE, 
-                  directed=FALSE, igraph=FALSE, ...) {
+                  directed=FALSE, igraph=FALSE, hideNegative=FALSE, hideIsolated=FALSE, ...) {
   arguments <- list(...)
   names(data) <- gsub(" ","_", names(data))
   variables   <- gsub(" ","_", variables)
@@ -459,6 +471,7 @@ logCoin<-function(data, variables=names(data), exogenous=NULL, noFirstCat=NULL, 
     arguments$linkBipolar <- TRUE
     arguments$lcolor <- "Estimate"
   }
+  if(isTRUE(hideNegative)) coefs <- coefs[coefs$Estimate >= 0, , drop=FALSE]  # keep the positive effects
   coefs$order <- nchar(gsub("[^:]","",row.names(coefs)))+1
   links <- coefs[coefs$order==2,]
   links$Source <- sub(":.*","", row.names(links))
@@ -497,6 +510,8 @@ logCoin<-function(data, variables=names(data), exogenous=NULL, noFirstCat=NULL, 
   if (!"color" %in% names(arguments)) arguments$color <- "var"
   if (!"lwidth" %in% names(arguments)) arguments$lwidth <- "Estimate"
   if (!"label" %in% names(arguments)) arguments$label <- getByLanguage(labelList, arguments$language)
+  if(isTRUE(hideIsolated))
+    arguments <- hideIsolatedNodes(arguments, if(exists("language", arguments)) getByLanguage(nameList, arguments$language) else "name")
   G <- do.call(netCoin, arguments)
   return(G)
 }

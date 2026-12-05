@@ -12,7 +12,7 @@ This function creates a netCoin object (or igraph) and, if stated, a folder in t
 logCoin(data, variables=names(data), exogenous=NULL, noFirstCat= NULL,
         weight=NULL, order= 2, pairwise=FALSE, twotails = FALSE,
         pmax = 0.05, frequency = FALSE, percentage = FALSE, 
-        directed=FALSE, igraph=FALSE, ...)
+        directed=FALSE, igraph=FALSE, hideNegative=FALSE, hideIsolated=FALSE, ...)
 }
 \arguments{
   \item{data}{a data frame.}
@@ -28,6 +28,8 @@ logCoin(data, variables=names(data), exogenous=NULL, noFirstCat= NULL,
   \item{percentage}{a logical value true if percentages are to be shown. Default=TRUE.}
   \item{directed}{includes arrows to the links (target would be the categories of first mention variables).}
   \item{igraph}{Produces an igraph object instead of a netCoin object if TRUE.}
+  \item{hideNegative}{If TRUE, only the links with a positive effect are kept (those with \code{Estimate>=0}).}
+  \item{hideIsolated}{If TRUE, the nodes without any link (degree 0) are hidden. The nodes get a \code{degree} column that can also be used in \code{nodeFilter}. If no node has any link, nothing is hidden.}
   \item{...}{Any \link{netCoin} argument.}
 }
 

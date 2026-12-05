@@ -6,7 +6,7 @@ netCorr<-function(variables, weight=NULL, pairwise=FALSE,
                   method="pearson", criteria="p", Bonferroni=FALSE,
                   minL=0, maxL=Inf,
                   sortL=NULL, decreasingL=TRUE,
-                  igraph=FALSE, ...)
+                  igraph=FALSE, hideNegative=FALSE, hideIsolated=FALSE, ...)
 {
   arguments <- list(...)
   arguments$name <- nameByLanguage(arguments$name,arguments$language,arguments$nodes)
@@ -106,9 +106,11 @@ netCorr<-function(variables, weight=NULL, pairwise=FALSE,
   sel <- E[[criteria]]
   if(bipolar && !isP) sel <- abs(sel) # the strength of a bipolar link is its absolute value
   E <- E[!is.na(sel) & sel>=minL & sel<=maxL, , drop=FALSE]
+  if(isTRUE(hideNegative)) E <- E[E$value >= 0, , drop=FALSE] # keep the positive correlations
   if (!is.null(sortL)) E<-E[order((-1*decreasingL+!decreasingL)*E[[sortL]]),]
   rownames(E) <- NULL
   arguments$links <- E
+  if(isTRUE(hideIsolated)) arguments <- hideIsolatedNodes(arguments, arguments$name)
   if(!is.null(arguments[["layout"]])) arguments$layout <- layoutSpecial(arguments$layout, list(pc=function() layoutPCA(R)))
   xNx <- do.call(netCoin,arguments)
   if (igraph) return(toIgraph(xNx))
