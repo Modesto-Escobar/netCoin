@@ -96,7 +96,11 @@ layoutCompute <- function(layout, nodes, links, name, lweight) {
         stop("each element of layout must be a single layout name or a coordinate matrix")
       if(nm[i] == "") nm[i] <- x
       # An unknown name makes rD3plot stop with a message about none of this
+      # Source and target are named as netCoin names them: without them rD3plot reads the first two
+      # columns of links, which in logCoin are the estimate and its error, finds no link and puts
+      # every node on a circle
       net <- tryCatch(network_rd3(nodes = nodes, links = links, name = name,
+                                  source = "Source", target = "Target",
                                   lweight = lweight, layout = x),
                       error = function(e) NULL)
       if(is.null(net$nodes$fx))
