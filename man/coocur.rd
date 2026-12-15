@@ -5,7 +5,7 @@ Coocurrence matrix.
 }
 \description{
 A coocurrence object consists of a matrix with the number of ocurrences in its main diagonal and the number of coocurrences outside this diagonal.
-Besides, this object has two attributes: 1) n is the total of the sum of the ocurrences in each row.2) m is the sum of the maximum number of ocurrences in each row.
+Besides, this object has three attributes: 1) rows is the number of rows (cases) of the data. 2) n is the number of rows with at least one ocurrence (in any column, as in \code{coin} with \code{subsample = TRUE}). 3) o is the total sum of the ocurrences of the selected columns.
 }
 \usage{
 coocur(ocurrences, minimum = 1, maximum = Inf,
@@ -22,9 +22,10 @@ coocur(ocurrences, minimum = 1, maximum = Inf,
 Produce a matrix of coocurrences from a matrix of occurences.
 }
 \value{
-An object of \code{cooc} class with a coocurrence matrix. It has two attributes:
-\item{n}{Total sum of occurences)}
-\item{m}{Sum of maximum occurences in each row of the ocurrence matrix}
+An object of \code{cooc} class with a coocurrence matrix. It has three attributes:
+\item{rows}{Number of rows of the ocurrence matrix}
+\item{n}{Number of rows with at least one occurence (in any column)}
+\item{o}{Total sum of occurences of the selected columns}
 }
 \author{
 Modesto Escobar, Department of Sociology and Communication, University of Salamanca.

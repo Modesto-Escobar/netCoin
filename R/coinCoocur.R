@@ -50,7 +50,12 @@ coin<-function(incidences,minimum=1, maximum=nrow(incidences), sort=FALSE, decre
         structure(f[S,S], n=n, m=m[S,S], x=x[S,S], class=c("coin"))
       }
     }
-    else cat("No variables left")
+    else {
+      warning("No variables left: ", nrow(incidences), " rows after removing missing values; ",
+              "frequencies range from ", format(min(d)), " to ", format(max(d)),
+              ", but minimum = ", minimum, " and maximum = ", maximum, ".")
+      invisible(NULL)
+    }
   }
   else warning("All data in incidence matrix has to be dichotomous.")
 }
@@ -59,6 +64,7 @@ coin<-function(incidences,minimum=1, maximum=nrow(incidences), sort=FALSE, decre
 
 coocur<-function (ocurrences, minimum = 1, maximum = Inf, sort = FALSE, decreasing=TRUE) 
 {
+  if (is.null(colnames(ocurrences))) colnames(ocurrences) <- paste0("X", seq_len(ncol(ocurrences)))
   result <- matrix(nrow = ncol(ocurrences), ncol = ncol(ocurrences), dimnames = list(colnames(ocurrences), 
                                                                                      colnames(ocurrences)))
   for (val in c(1:nrow(result))) {
@@ -74,13 +80,16 @@ coocur<-function (ocurrences, minimum = 1, maximum = Inf, sort = FALSE, decreasi
   if (length(S)>=1) {
     result<-result[S,S]
     if (length(S)==1) names(result)<-S
-    n <- sum(ocurrences[,S])
-    m <- sum(apply(as.matrix(ocurrences[,S]), 1, max))
-    attr(result, "n") <- n
-    attr(result, "m") <- m
+    attr(result, "rows") <- nrow(ocurrences)                       # rows of the data
+    attr(result, "n") <- sum(rowSums(ocurrences, na.rm = TRUE) > 0) # cases with some occurrence (all columns, as coin(subsample=TRUE))
+    attr(result, "o") <- sum(ocurrences[,S])                       # total occurrences of the selected columns
     structure(result, class = "cooc")
   }
-  else cat("No variables left")
+  else {
+    warning("No variables left: occurrences range from ", format(min(d)), " to ", format(max(d)),
+            ", but minimum = ", minimum, " and maximum = ", maximum, ".")
+    invisible(NULL)
+  }
 }
 
 ## Methods ----
@@ -90,7 +99,7 @@ print.coin<-function(x, ...) {
 }
 
 print.cooc<-function(x, ...) {
-  cat("n= ",attr(x,"n"),"; m= ", attr(x,"m"),"\n",sep="")
+  cat("n= ",attr(x,"n"),"; rows= ", attr(x,"rows"),"; o= ", attr(x,"o"),"\n",sep="")
   print(lower(x,0))
 }
 
