@@ -56,15 +56,16 @@ pathParameter<-function(model,estimates=c("b","se","z","pvalue","beta")){
     names(links)<-gsub("^std.all$","beta",names(links))
     links<-links[links$op=="~",c("rhs","lhs",estimates)]
     names(links)[1:2]<-c("Source","Target")
-    if(length(intersect(union(links$Source,links$Target),model@Data@ov$name))>0) {
-      nodes<-as.data.frame(model@Data@ov,stringsAsFactors=F)[,intersect(names(model@Data@ov),c("name","mean","var"))]
-      nodes$stdev<-sqrt(nodes$var)
-      row.names(nodes)<-nodes$name
+    # Nodes are the variables in the regressions, either observed or latent.
+    # Statistics are only available for observed variables (and raw data).
+    vt<-lavaan::varTable(model)
+    nodes<-data.frame(name=union(links$Source,links$Target),stringsAsFactors=F)
+    pos<-match(nodes$name,vt$name)
+    if(any(!is.na(pos))) {
+      for(v in intersect(c("mean","var"),names(vt))) nodes[[v]]<-vt[[v]][pos]
+      if(!is.null(nodes$var)) nodes$stdev<-sqrt(nodes$var)
     }
-    else {
-      nodes<-data.frame(name=union(links$Source,links$Target))
-    }
-    # nodes<-nodes[,c("name","mean","stdev")]
+    row.names(nodes)<-nodes$name
     nodes$name<-iconv(nodes$name,"","UTF-8")
     links<-links[,c("Source","Target",estimates)]
     links$Source<-iconv(links$Source,"","UTF-8")
