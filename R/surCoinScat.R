@@ -526,6 +526,10 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     cm <- sweep(sweep(cm, 2, colMeans(cm)), 2, sdv, "/")
   }
   arguments <- list(...)
+  # the page is written at the very end: netCoin would write it before the biplot, the
+  # centroids and the added planes are in the object
+  dir <- arguments[["dir"]]
+  arguments[["dir"]] <- NULL
   statedLabels <- !is.null(arguments$axesLabels)
   # k-means always clusters case by case (never on already-collapsed patterns), so that a
   # pattern collapsed on a subset of variables (vPatterns) can still span several groups
@@ -846,6 +850,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   attr(xnc, "loadings") <- loadings # read by scatTables
   # the index behind nclusters="auto", for every number of groups it weighed
   if(!is.null(kIndex)) attr(xnc, "clusterIndex") <- kIndex
+  if(!is.null(dir)) rD3plot:::netCreate(xnc, dir)
   return(xnc)
 }
 
