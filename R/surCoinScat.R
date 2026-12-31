@@ -795,6 +795,8 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     # pattern. An unweighted scattergram of cases needs none, as every node counts once
     attr(xnc, "nodeWeight") <- as.numeric(if(is.null(kept)) weight else weight[kept])
   }
+  # Which rows of data were analysed, so that addCommunities compares the same cases
+  attr(xnc, "usedCases") <- unname(keep)
   # Which nodes were drawn out of how many, so that the mismatch can be explained, and so
   # that the caller can pull the sampled data out of the object to work on it
   if(!is.null(kept)) {

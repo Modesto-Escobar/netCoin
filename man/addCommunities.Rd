@@ -3,7 +3,7 @@
 \title{Add communities of cases to a netCoin object from surScat.}
 \description{
 \code{addCommunities} adds one cluster column per community detection method to a netCoin object
-from surScat, taken from the network of correlations between its cases.
+from surScat, taken from the network of similarities between its cases.
 }
 \value{
 A 'netCoin' object.
@@ -11,26 +11,31 @@ A 'netCoin' object.
 
 \usage{
 addCommunities(scatObj, data, variables=names(data), community="lo",
-  scale=TRUE, method=c("pearson", "kendall", "spearman"),
-  criteria="value", minL=0.95, maxL=Inf, pairwise=FALSE,
+  scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman"),
+  criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
   minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE,
-  weight=NULL, maxGroups=25, maxNodes=NULL, seed=2020)
+  weight=NULL, maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL)
 }
 \arguments{
 \item{scatObj}{A 'netCoin' object returned by \code{\link{surScat}}.}
 \item{data}{the data.frame the scattergram was drawn from.}
-\item{variables}{the variables the cases are compared over. All of them by default.}
+\item{variables}{the variables the cases are compared over, three at least. All of them by
+default.}
 \item{community}{one or several community detection methods, each given by its two-letter code
 or by its name: edge_betweenness ("ed"), fast_greedy ("fa"), label_prop ("la"),
 leading_eigen ("le"), louvain ("lo"), optimal ("op"), spinglass ("sp"), walktrap ("wa").
 One cluster column is added per method.}
-\item{scale}{standardize each variable before transposing.}
-\item{method}{correlation coefficient: "pearson", "kendall" or "spearman".}
-\item{criteria}{which statistic the links are filtered on, "value" for the correlation itself
-or "p" for its significance.}
-\item{minL}{lowest value of \code{criteria} a pair of cases needs to be linked.}
+\item{scale}{divide each variable by its standard deviation. A variable named in \code{nominal}
+then weighs as one numeric variable, however many categories it has.}
+\item{method}{how alike two cases are: "cosine" (default), or their correlation by "pearson",
+"kendall" or "spearman". See details.}
+\item{criteria}{which statistic the links are filtered on, "value" for the cosine or the
+correlation itself, or, with a correlation, "p" for its significance.}
+\item{minL}{lowest value of \code{criteria} a pair of cases needs to be linked. 0.3 by default,
+or 0 when \code{criteria} is "p", where \code{maxL} is the one which selects.}
 \item{maxL}{highest value of \code{criteria} a pair of cases may have to be linked.}
-\item{pairwise}{use pairwise complete observations for the correlations.}
+\item{pairwise}{use pairwise complete observations for the correlations. Only complete cases are
+compared, so it makes no difference here.}
 \item{minSize}{communities holding fewer cases than this are gathered into a residual group,
 read as a proportion of the cases when below 1 and as a count of them otherwise. Either reading
 is rounded up. Read as a proportion it never falls below two cases, since a community of a
@@ -44,27 +49,52 @@ default, and 'name' becomes a prefix when several methods are asked for at once.
 \item{sort}{sort the groups by their mean coordinate on the first axis. The residual group is
 pinned last whatever its coordinate.}
 \item{weight}{a vector of weights for the mean coordinate the groups are sorted by. It does
-not weigh the correlations themselves.}
+not weigh the similarities themselves.}
 \item{maxGroups}{clusterizations with more groups than this are skipped with a warning. See
 \code{\link{addClusters}}.}
 \item{maxNodes}{how large a network a method may be asked about, overriding the ceiling each
 one carries. NULL keeps those.}
 \item{seed}{the random seed each method is run from, as in \code{\link{surScat}}. NULL leaves
 the random state as it is. The random state of the caller is restored on exit either way.}
+\item{nominal}{names of the variables, among \code{variables}, to be treated as nominal. Each
+enters as one indicator column per category. Labelled vectors take their categories from their
+labels, only within the function. NULL (default) takes none as nominal.}
 }
 \details{
-The cases are correlated with one another over the variables, which is the transposition of the
-usual reading of a data.frame: each case becomes a column and each variable a row, so that a link
-joins two cases whose profiles run parallel. The communities of that network are a grouping of
+The cases are compared with one another over the variables, and a link joins two cases which are
+alike. The communities of that network are a grouping of
 cases, of the same shape as any other clusterization, and reach the node table through
 \code{\link{addClusters}}, with the naming and the labelling described there. A louvain of five
 groups is a column named "louvain(5)", labelled "Louvain: 1" ... "Louvain: 5".
 
-A correlation between two cases centres each of them on its own mean across the variables, so
-what it compares is the shape of their profiles. Standardizing the variables first puts them all
-on one footing; without it, the variable of widest range writes the profile on its own, which is
-why \code{scale} is on by default. Each correlation rests on as many points as there are
-variables, so comparing cases over very few of them says very little, and warns.
+By default the likeness is the cosine of the angle between two cases, each variable centred on
+its mean and divided by its standard deviation: two cases are alike when they depart from the
+average case in the same directions. It does not matter which end of a scale is coded high:
+reversing any variable leaves every cosine, and so the communities, as they were. With
+\code{scale=FALSE} the variables are only centred, and the one of widest range weighs the most. A
+case at the average on every variable is like no other and is left isolated.
+
+The other methods correlate the two cases, which also centres each case on its own mean across
+the variables, so that only the shape of the profiles is compared. That mean changes when some
+variables are reversed and not others, and the communities change with it, so these methods call
+for variables all pointing the same way.
+
+Either way, comparing cases over very few variables says very little, and fewer than three are
+refused.
+
+Numeric and labelled variables enter by their values, and ordered factors by the order of
+their levels. Unordered factors, character and logical variables are refused unless named in
+\code{nominal}, and then each enters as one indicator column per category, so that the order of
+its categories makes no difference.
+
+With a correlation as \code{method}, the direction of every other variable does matter: point the
+items of a scale the same way, and name the dichotomies in \code{nominal}, even the 0/1 ones, if
+which value is 1 is arbitrary.
+
+The links are weighted by their similarity in every method but edge betweenness, which igraph
+would read as a distance. The value of \code{minL} matters: too high a one leaves most cases
+isolated, more so as the variables grow in number, and they end up in the residual group.
+Spinglass also needs the network to be connected.
 
 A network of cases leaves isolated ones behind, those reaching no other case above \code{minL},
 and igraph returns each of them as a community of its own. \code{minSize} gathers those and any
@@ -93,7 +123,8 @@ The whole network is built before the links are filtered, so its cost grows with
 the number of cases: some thousands of them are a matter of seconds and a few gigabytes, and
 well beyond that it stops being feasible. The methods themselves do not all bear the same size
 either, and each one carries the ceiling it can meet: cluster_optimal is exponential and refuses
-above a hundred nodes, whereas cluster_louvain answers on thousands.
+above a hundred nodes and cluster_edge_betweenness, which takes minutes on a few hundred, above
+three hundred, whereas cluster_louvain answers on thousands.
 
 When surScat collapsed the cases into patterns through \code{vPatterns}, the communities are
 found case by case and then reduced to the most frequent one of each pattern, as any other
@@ -107,9 +138,16 @@ traced back to the cases behind it, and that is an error.
 }
 \examples{
 \dontrun{
-data <- data.frame(a=rnorm(300), b=rnorm(300), c=rnorm(300), d=rnorm(300))
-S <- surScat(data, maxN=Inf)
+# three kinds of cases, each one high on its own pair of variables
+set.seed(2020)
+kind <- sample(1:3, 300, replace=TRUE)
+profiles <- rbind(c(2,2,0,0,0,0), c(0,0,2,2,0,0), c(0,0,0,0,2,2))
+data <- as.data.frame(profiles[kind,] + matrix(rnorm(1800, sd=.5), ncol=6))
+names(data) <- c("a", "b", "c", "d", "e", "f")
+S <- surScat(data, maxN=Inf, nclusters=3)
 S <- addCommunities(S, data, community=c("louvain", "walktrap"))
+# how the communities found match the kinds the data were made of
+table(kind, S$nodes[[grep("louvain", names(S$nodes))]])
 plot(S)
 }
 }

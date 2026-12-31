@@ -1,5 +1,29 @@
 # netCoin (2.1.54)
 
+* `addCommunities()` now compares the cases by the cosine of their
+  standardized values (`method="cosine"`), so that reversing a variable no
+  longer changes the communities. `method="pearson"` gives the former
+  correlation between cases.
+* `addCommunities()` now weights the links by their similarity; before, the
+  networks were taken as unweighted. Edge betweenness stays unweighted, since
+  `igraph` reads its weights as distances. Communities may differ from those of
+  earlier versions.
+* The default `minL` of `addCommunities()` goes down from 0.95 to 0.3: in
+  simulated data the groups were recovered much better, and fewer cases are
+  left isolated. With `criteria="p"` it is now 0, instead of leaving the
+  network empty.
+* `addCommunities()` now refuses edge betweenness above 300 cases (it was
+  2000), since the denser networks make it very slow. `maxNodes` overrides it.
+* `addCommunities()` has a new argument, `nominal`, to include nominal
+  variables, which were refused. Each category gets an indicator column, and the
+  columns of a variable weigh together as one numeric variable. Labelled
+  variables named there are read by their labels.
+* `addCommunities()` no longer fails when `surScat()` left out cases with a
+  missing weight or a missing value on an axis variable.
+* `addCommunities()` no longer reads `"leiden"` as leading eigenvector, asks
+  for three variables at least, and gives clearer errors for `spinglass` on
+  disconnected networks.
+* `caring()` no longer fails when `surScat` has clusters and only two variables.
 * `pathCoin()` now works with any `lavaan` model. The nodes are the variables
   in the regressions, observed or latent. Before, the links of latent variables
   were lost in models mixing both types.

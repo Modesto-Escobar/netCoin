@@ -4,7 +4,7 @@
 # what the cluster column is called, in the "method(k)" style the other clusterizations of a
 # scattergram follow, so that a louvain of five groups reads "louvain(5)".
 # maxNodes is how large a network each one can still be asked about. A case-by-case
-# correlation network holds one node per case, that is thousands of them, and the cost of
+# network of cases holds one node per case, that is thousands of them, and the cost of
 # these methods does not grow alike: cluster_louvain answers on thousands in seconds, while
 # cluster_optimal is exponential and gives up inside igraph well below a thousand. The cap
 # is stated per method so that the refusal names a number the method can actually meet,
@@ -14,9 +14,13 @@
 # in a random order, and spinglass anneals from a random state. The other five are determinate.
 # Only these three need the seed, but it is set for all of them alike, since a method may be
 # given the generator by igraph for a reason this list does not know about.
+# fun takes the network and the similarities of its links. Edge betweenness is the one which
+# leaves them out: igraph reads its weights as distances, the reverse of what a similarity
+# says, and picks the cut of its tree with the same weights, so no transformation of them is
+# right for both.
 communityAlgorithms <- list(
-  ed = list(name="edgeBetweenness", maxNodes=2000, random=FALSE,
-            fun=function(g, w) igraph::cluster_edge_betweenness(g, weights=w)),
+  ed = list(name="edgeBetweenness", maxNodes=300, random=FALSE,
+            fun=function(g, w) igraph::cluster_edge_betweenness(g, weights=NULL)),
   fa = list(name="fastGreedy",      maxNodes=Inf,  random=FALSE,
             fun=function(g, w) igraph::cluster_fast_greedy(g, weights=w)),
   la = list(name="labelProp",       maxNodes=Inf,  random=TRUE,
@@ -36,18 +40,22 @@ communityAlgorithms <- list(
 
 ## communityCode ----
 # Reduce one community method to its two-letter code, accepting the code itself ("lo"), the
-# igraph name ("louvain", "cluster_louvain") or the name this file gives it. Unlike the
-# congloControl of rD3plot, which warns and falls back to no communities at all, an
-# unreadable method stops: it was asked for by name and dropping it silently would leave
-# the caller with fewer columns than requested and no clue why.
+# igraph name ("louvain", "cluster_louvain", "fast_greedy"), the name this file gives it or
+# an unambiguous beginning of that name ("walk"). Matching on the first two letters alone
+# would read "leiden", a method not offered here, as leading eigenvector. "leiden_eigen" is
+# taken for the latter because the help of netCoin calls it so. Unlike the congloControl of
+# rD3plot, which warns and falls back to no communities at all, an unreadable method stops:
+# it was asked for by name and dropping it silently would leave the caller with fewer
+# columns than requested and no clue why.
 communityCode <- function(method) {
   if(!is.character(method) || length(method) != 1 || is.na(method))
     stop("each community method must be a single name")
-  key <- tolower(sub("^cluster_", "", method))
-  full <- vapply(communityAlgorithms, function(a) tolower(a$name), character(1))
-  if(key %in% full) return(names(full)[match(key, full)])
-  key <- substr(key, 1, 2)
+  key <- gsub("_", "", sub("^cluster_", "", tolower(method)))
   if(key %in% names(communityAlgorithms)) return(key)
+  if(key == "leideneigen") return("le")
+  full <- vapply(communityAlgorithms, function(a) tolower(a$name), character(1))
+  found <- pmatch(key, full)
+  if(!is.na(found)) return(names(full)[found])
   stop("\"", method, "\" is not a community detection method. Available: ",
        paste0(names(communityAlgorithms), " (", vapply(communityAlgorithms,
               function(a) a$name, character(1)), ")", collapse=", "))
@@ -80,8 +88,8 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
   big   <- names(sizes)[sizes >= threshold]
   if(!length(big))
     stop("every community holds fewer than ", threshold, " cases, so all of them would be ",
-         "gathered into the residual group. Lower minSize, or raise minL so that the ",
-         "correlation network is sparser and its communities larger.")
+         "gathered into the residual group. Lower minSize, or lower minL so that the ",
+         "network is denser and its communities larger.")
 
   # Big ones first, by decreasing size; sort=TRUE renumbers them by coordinate afterwards
   ordered <- names(sort(sizes[big], decreasing=TRUE))
@@ -120,34 +128,43 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
 
 ## addCommunities ----
 # Add to a scattergram one cluster column per community detection method, taken from the
-# network of correlations between its cases.
+# network of similarities between its cases.
 #
-# The cases are correlated with one another over the variables, which is the transposition of
-# the usual reading of a data frame: each case becomes a column and each variable a row, so
-# that a link joins two cases whose profiles run parallel. The communities of that network
-# are then a grouping of cases, of the same shape as any other clusterization, and reach the
-# node table through addClusters.
+# The cases are compared with one another over the variables, and a link joins two cases which
+# are alike. The communities of that network are then a grouping of cases, of the same shape as
+# any other clusterization, and reach the node table through addClusters.
+#
+# The likeness is by default the cosine of the angle between the two cases, each variable
+# centred on its mean and, with scale, divided by its standard deviation: two cases are alike
+# when they depart from the average case in the same directions. A case is not centred on its
+# own mean, as a correlation between cases would do. That mean changes when some variables are
+# reversed and not others, and with it every similarity, so that the communities would hang on
+# which end of each scale happens to be coded high.
 #
 # scatObj: a netCoin object returned by surScat
 # data: the data frame the scattergram was drawn from
 # variables: the variables the cases are compared over
 # community: one or several methods, by code ("lo") or by name ("louvain")
-# scale: standardize each variable before transposing. On by default, since a correlation
-#        between two cases over variables of unlike ranges measures the ranges, not the profiles
+# scale: divide each variable by its standard deviation before comparing the cases. On by
+#        default, since over variables of unlike ranges the widest would settle the likeness
+# method: "cosine", or the correlation netCorr is to compute between the cases
 # minSize: communities below this are gathered into a residual group. See lumpCommunities
 # maxCommunities: how many groups may come out at most, the residual one among them. NULL
 #                 leaves as many as clear minSize. See lumpCommunities
 # maxNodes: how large a network a method may be asked about, overriding the ceiling each one
 #           carries. NULL keeps those; a number waits for a method past what it can bear
 # weight: passed to addClusters, where it weighs the mean coordinate each group is sorted by.
-#         It does not weigh the correlations, which cor() computes unweighted
+#         It does not weigh the similarities between cases
 # seed: the random seed the methods are run from, so that a scattergram comes out the same
 #       twice. 2020 as in surScat; NULL leaves the generator alone. See below
-addCommunities <- function(scatObj, data, variables=names(data), community="lo",
-                           scale=TRUE, method=c("pearson", "kendall", "spearman"),
-                           criteria="value", minL=0.95, maxL=Inf, pairwise=FALSE,
+# nominal: which of the variables are nominal, each to enter as one indicator column per
+#          category. It is the caller who says so: a labelled vector may as well hold a
+#          scale as a nominal variable, and nothing in it tells them apart
+addCommunities <-function(scatObj, data, variables=names(data), community="lo",
+                           scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman"),
+                           criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
                            minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE, weight=NULL,
-                           maxGroups=25, maxNodes=NULL, seed=2020) {
+                           maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL) {
   if(!inherits(scatObj, "netCoin"))
     stop("scatObj must be a netCoin object returned by surScat")
   if(missing(data) || is.null(data))
@@ -175,6 +192,14 @@ addCommunities <- function(scatObj, data, variables=names(data), community="lo",
     # only honoured by rounding down
     maxCommunities <- as.integer(maxCommunities)
   }
+  # The default of minL is a similarity. Read as a probability it would ask for p values of
+  # at least 0.3 among those below maxL, leaving out the very links which are wanted
+  if(missing(minL) && grepl("^p($|\\()", tolower(criteria[1]))) minL <- 0
+  # A cosine has no statistic of its own to select the links by
+  cosine <- !is.na(pmatch(tolower(method[1]), "cosine"))
+  if(cosine && tolower(criteria[1]) != "value")
+    stop("the cosine of two cases has no significance test, so criteria must be \"value\". ",
+         "State method=\"pearson\" to select the links by \"", criteria[1], "\".")
 
   # Three of the methods draw on the random number generator, so without a seed the same
   # call answers differently from one run to the next: the communities move, their sizes
@@ -203,26 +228,47 @@ addCommunities <- function(scatObj, data, variables=names(data), community="lo",
   missingVars <- setdiff(variables, names(data))
   if(length(missingVars))
     stop("variables not found in data: ", paste(missingVars, collapse=", "))
+  if(!is.null(nominal) && (!is.character(nominal) || anyNA(nominal)))
+    stop("nominal must hold names of variables")
+  strangers <- setdiff(nominal, variables)
+  if(length(strangers))
+    stop("nominal names variables which are not among variables: ",
+         paste(strangers, collapse=", "))
   if(length(variables) < 3)
-    warning("the cases are correlated over ", length(variables), " variables, so each ",
-            "correlation rests on ", length(variables), " points and says very little. ",
-            "Compare the cases over more variables.", call.=FALSE)
+    stop("the cases are compared over the variables, so at least three of them are needed, ",
+         "and many more for the likeness of two cases to say much")
 
   # Each variable as a number, in the same spirit as the axes of surScat: an ordered factor
-  # is read by its level order, a nominal one has none to read and stops
+  # is read by its level order. A variable named in nominal has none to read, so it is made
+  # a factor here, a labelled one taking its categories from its labels, and is given one
+  # column per category further on. An unordered factor left out of nominal stops
   D <- data[, variables, drop=FALSE]
   D <- as.data.frame(lapply(stats::setNames(variables, variables), function(v) {
     x <- D[[v]]
+    if(v %in% nominal)
+      return(if(inherits(x, "haven_labelled")) haven::as_factor(x) else factor(x))
     if(is.ordered(x)) return(as.numeric(x))
-    if(is.factor(x))
-      stop(v, " is a nominal variable, so correlating the cases over it would impose an ",
-           "arbitrary order on its categories. Turn it into an ordered factor or a numeric one.")
+    if(is.factor(x) || is.character(x) || is.logical(x))
+      stop(v, " is a nominal variable, so comparing the cases over it would impose an ",
+           "arbitrary order on its categories. Name it in nominal, or turn it into an ",
+           "ordered factor or a numeric variable.")
     x <- unclass(x) # labelled vectors keep their underlying codes
     if(!is.numeric(x))
       stop(v, " must be numeric or an ordered factor to compare the cases over it")
     as.numeric(x)
   }))
-  D <- D[complete.cases(D), , drop=FALSE] # the same filter surScat applies to its own cases
+  # The cases surScat analysed, which it records: it also leaves out those with no weight or
+  # no value on a variable placed on an axis, which this function cannot tell from data. Data
+  # of another number of rows, filtered by the caller or from an object of an earlier version,
+  # keep the cases complete over the variables
+  used <- attr(scatObj, "usedCases")
+  if(!is.null(used) && length(used) == nrow(D)) {
+    D <- D[used, , drop=FALSE]
+    incomplete <- variables[vapply(D, anyNA, logical(1))]
+    if(length(incomplete))
+      stop("these variables have missing values among the cases of the scattergram, so ",
+           "those cases cannot be compared over them: ", paste(incomplete, collapse=", "))
+  } else D <- D[complete.cases(D), , drop=FALSE]
 
   # Line the cases up with the nodes that were drawn. Three shapes reach this point: nodes
   # that are the cases themselves, nodes that are patterns of them (addClusters collapses the
@@ -253,37 +299,67 @@ addCommunities <- function(scatObj, data, variables=names(data), community="lo",
   }
   if(nrow(D) < 3) stop("at least three cases are needed to build a network of them")
 
-  # A correlation between two cases centres each of them on its own mean across the
-  # variables, so it compares the shape of their profiles. Standardizing first puts every
-  # variable on one footing; without it the variable of widest range writes the profile.
+  # Standardizing first puts every variable on one footing; without it the variable of widest
+  # range settles the likeness. The cosine needs each variable centred even without scale.
+  #
+  # A nominal variable enters as the indicators of its categories, one column each, so that
+  # which category is first makes no difference: a single 0/1 column would not do, since
+  # reversing a variable changes the correlations between cases (not their cosines, which
+  # the indicators leave as they are all the same). When standardizing, the
+  # indicators are centred and divided all by the same figure, the one which makes their
+  # variances add up to one, so that the variable weighs as a numeric one does, however many
+  # categories it has, and its rare categories do not take over, as they would if each
+  # indicator were standardized by itself.
   if(scale) {
-    constant <- vapply(D, function(x) stats::sd(x) == 0, logical(1))
+    constant <- vapply(D, function(x) length(unique(x)) < 2, logical(1))
     if(any(constant))
       stop("these variables take a single value across the cases, so they cannot be ",
            "standardized: ", paste(variables[constant], collapse=", "),
            ". Drop them, or set scale=FALSE.")
-    D <- as.data.frame(base::scale(as.matrix(D)))
   }
+  D <- do.call(cbind, lapply(D, function(x) {
+    if(!is.factor(x))
+      return(if(scale) (x - mean(x))/stats::sd(x) else if(cosine) x - mean(x) else x)
+    x <- droplevels(x) # a category no case holds would be a column of zeros
+    indicators <- outer(as.integer(x), seq_len(nlevels(x)), "==")*1
+    if(!scale && !cosine) return(indicators)
+    centred <- sweep(indicators, 2, colMeans(indicators))
+    if(!scale) return(centred)
+    centred/sqrt(sum(apply(indicators, 2, stats::var)))
+  }))
 
-  # Transposed, each case is a column and netCorr correlates the columns, so the nodes of the
-  # network are the cases. Names are the position of each case among the ones drawn, padded
-  # so that they read in order, and unique, which netCorr requires of its node names.
-  tD <- as.data.frame(t(as.matrix(D)))
-  names(tD) <- sprintf(paste0("%0", nchar(nrow(D)), "d"), seq_len(nrow(D)))
-
-  N <- netCorr(tD, method=method[1], criteria=criteria, minL=minL, maxL=maxL, pairwise=pairwise,
-                 linkBipolar=FALSE)
-  g <- toIgraph(N)
+  # The nodes of the network are the cases, named by their position among the ones drawn,
+  # padded so that the names read in order
+  cases <- sprintf(paste0("%0", nchar(nrow(D)), "d"), seq_len(nrow(D)))
+  if(cosine) {
+    # a case at the average on every variable points nowhere, and is like no other
+    size <- sqrt(rowSums(D^2))
+    unit <- D/ifelse(size > 1e-12, size, 1)
+    unit[size <= 1e-12, ] <- 0
+    S <- tcrossprod(unit)
+    S[S > 1] <- 1
+    S[S < minL | S > maxL] <- 0
+    dimnames(S) <- list(cases, cases)
+    g <- igraph::graph_from_adjacency_matrix(S, mode="undirected", weighted="value", diag=FALSE)
+  } else {
+    # Transposed, each case is a column and netCorr correlates the columns
+    tD <- as.data.frame(t(as.matrix(D)))
+    names(tD) <- cases
+    N <- netCorr(tD, method=method[1], criteria=criteria, minL=minL, maxL=maxL,
+                 pairwise=pairwise, linkBipolar=FALSE)
+    g <- toIgraph(N)
+  }
   if(igraph::vcount(g) != nrow(D))
-    stop("the correlation network came back with ", igraph::vcount(g), " nodes for ",
+    stop("the network came back with ", igraph::vcount(g), " nodes for ",
          nrow(D), " cases") # not reachable through the arguments; guards a silent misalignment
 
-  # netCorr hands the correlation to the links as their weight, which is what the igraph
-  # methods read. A negative one has no meaning for them, so those are dropped rather than
-  # letting igraph fail deep inside with a message about the graph.
-  w <- if("weight" %in% igraph::edge_attr_names(g)) igraph::E(g)$weight else NULL
+  # Each link keeps its cosine or correlation in value, not in the weight attribute igraph
+  # would read by itself, so it is handed to the methods. A negative one has no meaning for
+  # them, so the network is then left unweighted rather than letting igraph fail deep inside
+  # with a message about the graph.
+  w <- if("value" %in% igraph::edge_attr_names(g)) igraph::E(g)$value else NULL
   if(!is.null(w) && any(w < 0)) {
-    warning("the network holds links of negative correlation, which the community methods ",
+    warning("the network holds links of negative similarity, which the community methods ",
             "cannot weigh, so the communities were found without weighing them. Raise minL ",
             "above 0 to keep only links of positive correlation.", call.=FALSE)
     w <- NULL
@@ -302,6 +378,11 @@ addCommunities <- function(scatObj, data, variables=names(data), community="lo",
                  function(a) is.infinite(a$maxNodes), logical(1))],
                  function(a) a$name, character(1)), collapse=", "),
            ", cap the nodes with maxN in surScat, or raise maxNodes to wait for it anyway.")
+
+    if(code == "sp" && !igraph::is_connected(g))
+      stop("spinglass needs a connected network, and this one falls into ",
+           igraph::count_components(g), " components, ", sum(igraph::degree(g) == 0),
+           " of them isolated cases. Lower minL or choose another method.")
 
     # Seeded once per method rather than once for the call, so that each method answers the
     # same whichever others were asked for alongside it: otherwise a method would inherit

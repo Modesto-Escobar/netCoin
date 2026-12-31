@@ -175,7 +175,8 @@ caring_create_graphs <- function(data, arguments){
     # the latent profiles (LPA) or classes (LCA) come from surScat itself, by clusters=TRUE,
     # computed on the cases rather than on the nodes, which may be patterns or a sample
     if(length(scatArgs[['clusters']]) && length(scatArgs[['active']])>1 && !length(setdiff(scatArgs[['active']],arguments[['metric']]))
-       && !length(setdiff(scatArgs[['variables']],arguments[['metric']]))){
+       && !length(setdiff(scatArgs[['variables']],arguments[['metric']]))
+       && length(scatArgs[['variables']])>2){ # cases cannot be correlated over fewer variables
       net2 <- addCommunities(net2, scatArgs[['data']][,scatArgs[['variables']]], community=c("lo", "fa", "wa", "la"))
     }
     multiArgs[[plots[which(plots=="surScat")+1]]] = net2

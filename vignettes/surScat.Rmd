@@ -115,7 +115,7 @@ Of the three ways of cutting the cases in three, the latent profiles are the one
 
 # Communities of the cases
 
-`addCommunities()` groups the cases by a different route. It correlates them **with one another** over the variables, which is a transposed reading of the data frame: each case becomes a column and each variable a row, so that a link joins two cases whose profiles run parallel. The communities of that network are then a grouping of the cases, and reach the node table as any other one does.
+`addCommunities()` groups the cases by a different route. It compares them **with one another** over the variables and links those which are alike: by default, those which depart from the average case in the same directions, measured by the cosine of the angle between them. The communities of that network are then a grouping of the cases, and reach the node table as any other one does.
 
 ```{r}
 S <- addCommunities(S, iris, variables = names(iris)[1:4], community = c("lo", "wa"))
@@ -123,12 +123,12 @@ lou <- grep("^louvain", names(S$nodes), value = TRUE)
 table(S$nodes[[lou]], S$nodes$Species)
 ```
 
-Note what this does and does not recover. One species comes out almost clean, while the other two stay mixed together across the communities. That is the method speaking, not a failure: a correlation between two cases centres each of them on **its own mean across the variables**, so what it compares is the *shape* of a profile, not its size. One species has a distinctly shaped flower, with petals small relative to its sepals; the other two share that shape and differ mostly in magnitude, which this reading deliberately sets aside.
+Note what this does and does not recover. One species comes out clean, while the other two, closer to each other, are only partly told apart. Reversing the direction of any variable would leave these communities as they are. With `method = "pearson"` the cases are correlated instead, which compares only the *shape* of their profiles, and then the direction of each variable matters.
 
 Three arguments govern the result:
 
-* `scale` standardizes the variables before transposing. It is on by default, because without it the variable of widest range writes the profile on its own.
-* `minL` is how high a correlation two cases need to be linked. Raising it makes the network sparser, and the communities more and smaller.
+* `scale` standardizes the variables before comparing the cases. It is on by default, because without it the variable of widest range settles the likeness on its own.
+* `minL` is how alike two cases need to be to be linked. Raising it makes the network sparser, and the communities more and smaller.
 * `minSize` gathers the communities below it into a residual group, since a network of cases leaves isolated ones behind and igraph returns each of them as a community of its own. That group is pinned last and labelled with a word instead of a number, so it reads apart from the real ones.
 
 ```{r}
