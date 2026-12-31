@@ -296,7 +296,9 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   # planes and groups to be added by looking4clusters, checked before any computation
   l4cLay  <- l4cLayout(layouts)
   rotLay  <- rotationLayout(layouts) # rotations of the components of the main plane
-  l4cMeth <- l4cClusters(clusters)
+  comMeth <- communityClusters(clusters) # community methods named among clusters
+  l4cMeth <- l4cClusters(comMeth$rest)
+  comMeth <- comMeth$codes
   if(!is.null(suffix) && (!is.character(suffix) || length(suffix)!=1 || !nzchar(suffix)))
     stop("suffix must be a single non-empty string")
   if(!is.null(suffix) && !length(l4cLay) && !length(rotLay))
@@ -795,8 +797,10 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     # pattern. An unweighted scattergram of cases needs none, as every node counts once
     attr(xnc, "nodeWeight") <- as.numeric(if(is.null(kept)) weight else weight[kept])
   }
-  # Which rows of data were analysed, so that addCommunities compares the same cases
+  # Which rows of data were analysed, so that addCommunities compares the same cases, and their
+  # active variables and weights, so that it needs not be given them again
   attr(xnc, "usedCases") <- unname(keep)
+  attr(xnc, "communityData") <- list(data=b, type=type, weight=caseWeight)
   # Which nodes were drawn out of how many, so that the mismatch can be explained, and so
   # that the caller can pull the sampled data out of the object to work on it
   if(!is.null(kept)) {
@@ -849,6 +853,8 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     xnc <- addL4C(xnc, found, idx=idx, kept=kept, caseWeight=caseWeight, sort=sortClusters,
                   suffix=suffix, alignTo=alignTo, axesLabels=if(statedLabels) NA)
   }
+  # the communities are those addCommunities would add to the scattergram just built
+  if(length(comMeth)) xnc <- surScatCommunitiesAdd(xnc, comMeth, seed=seed, sort=sortClusters)
   attr(xnc, "loadings") <- loadings # read by scatTables
   # the index behind nclusters="auto", for every number of groups it weighed
   if(!is.null(kIndex)) attr(xnc, "clusterIndex") <- kIndex

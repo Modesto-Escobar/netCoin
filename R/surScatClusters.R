@@ -898,6 +898,11 @@ replaceClusters <- function(scatObj, clusters, name=NULL, sort=TRUE, weight=NULL
       shares <- shares[setdiff(names(shares), clusterCols)]
       attr(scatObj, "clusterShares") <- if(length(shares)) shares
     }
+    index <- attr(scatObj, "communityIndex")
+    if(!is.null(index)) {
+      index <- index[!(index$column %in% clusterCols), , drop=FALSE]
+      attr(scatObj, "communityIndex") <- if(nrow(index)) index
+    }
     caseGroups <- attr(scatObj, "caseGroups")
     if(length(caseGroups)) {
       caseGroups <- caseGroups[setdiff(names(caseGroups), clusterCols)]

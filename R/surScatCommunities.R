@@ -65,6 +65,57 @@ communityCode <- function(method) {
 }
 
 
+## communityClusters ----
+# Tell apart, among the methods the argument clusters of surScat names, those of community
+# detection, which addCommunities runs, from the rest, which l4cClusters reads. Answers their
+# codes and what is left, the latter untouched.
+communityClusters <- function(clusters) {
+  if(!is.character(clusters)) return(list(codes=character(0), rest=clusters))
+  others <- c(l4cMethods, "lpa", "lca")
+  codes <- vapply(clusters, function(m)
+    if(tolower(m) %in% others) NA_character_
+    else tryCatch(communityCode(m), error=function(e) NA_character_),
+    character(1), USE.NAMES=FALSE)
+  list(codes=unique(codes[!is.na(codes)]), rest=clusters[is.na(codes)])
+}
+
+
+## surScatCommunitiesAdd ----
+# Add to a scattergram the communities the argument clusters of surScat asks for, just as a
+# call to addCommunities would. A method which fails is reported and left out, so that it does
+# not cost the scattergram: they are asked for all at once, which builds the network a single
+# time, and one by one only when that fails.
+surScatCommunitiesAdd <- function(scatObj, codes, seed=NULL, sort=TRUE) {
+  add <- function(obj, community)
+    addCommunities(obj, community=community, seed=seed, sort=sort)
+  together <- tryCatch(add(scatObj, codes), error=function(e) NULL)
+  if(!is.null(together)) return(together)
+  for(code in codes)
+    scatObj <- tryCatch(add(scatObj, code), error=function(e) {
+      warning("clusters: ", communityAlgorithms[[code]]$name, " left out: ", conditionMessage(e),
+              call.=FALSE)
+      scatObj
+    })
+  scatObj
+}
+
+
+## calinskiHarabasz ----
+# The between-group over the within-group variance of the rows of X, each divided by its degrees
+# of freedom, as surScat weighs its numbers of groups. NA when it is not defined: fewer than two
+# groups, or as many groups as rows.
+calinskiHarabasz <- function(X, groups) {
+  n <- length(groups)
+  g <- match(groups, unique(groups))
+  k <- max(0L, g)
+  if(k < 2 || n <= k) return(NA_real_)
+  means <- rowsum(X, g)/tabulate(g, k)
+  total <- sum(sweep(X, 2, colMeans(X))^2)
+  within <- sum((X - means[g, , drop=FALSE])^2)
+  ((total - within)/(k-1))/(within/(n-k))
+}
+
+
 ## lumpCommunities ----
 # Gather into one residual group the communities holding fewer cases than minSize, read as a
 # proportion of the cases when below 1 and as a count of them otherwise. A correlation
@@ -210,8 +261,9 @@ neighbourNetwork <- function(D, k, measure="cosine") {
 # which end of each scale happens to be coded high.
 #
 # scatObj: a netCoin object returned by surScat
-# data: the data frame the scattergram was drawn from
-# variables: the variables the cases are compared over
+# data: the data frame the scattergram was drawn from. NULL takes the active variables of the
+#       cases surScat analysed, which the object keeps in the attribute "communityData"
+# variables: the variables the cases are compared over. NULL takes the active ones
 # community: one or several methods, by code ("lo") or by name ("louvain")
 # scale: divide each variable by its standard deviation before comparing the cases. On by
 #        default, since over variables of unlike ranges the widest would settle the likeness
@@ -223,30 +275,34 @@ neighbourNetwork <- function(D, k, measure="cosine") {
 #                 leaves as many as clear minSize. See lumpCommunities
 # maxNodes: how large a network a method may be asked about, overriding the ceiling each one
 #           carries. NULL keeps those; a number waits for a method past what it can bear
-# weight: passed to addClusters, where it weighs the mean coordinate each group is sorted by.
-#         It does not weigh the similarities between cases
+# weight: passed to addClusters, where it weighs the mean coordinate each group is sorted by,
+#         those of surScat by default. It does not weigh the similarities between cases
 # seed: the random seed the methods are run from, so that a scattergram comes out the same
 #       twice. 2020 as in surScat; NULL leaves the generator alone. See below
 # nominal: which of the variables are nominal, each to enter as one indicator column per
 #          category. It is the caller who says so: a labelled vector may as well hold a
-#          scale as a nominal variable, and nothing in it tells them apart
-addCommunities <-function(scatObj, data, variables=names(data), community="lo",
+#          scale as a nominal variable, and nothing in it tells them apart. An MCA scattergram is
+#          the exception, as surScat has already taken its active variables as nominal
+# Every column added gets a row in the attribute "communityIndex", to compare methods and k
+addCommunities <-function(scatObj, data=NULL, variables=NULL, community="lo",
                            scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman", "euclidean"),
                            criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
                            minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE, weight=NULL,
                            maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL, k=NULL) {
   if(!inherits(scatObj, "netCoin"))
     stop("scatObj must be a netCoin object returned by surScat")
-  if(missing(data) || is.null(data))
-    stop("data must be the data frame the scattergram was drawn from")
+  held <- attr(scatObj, "communityData")
+  if(is.null(data) && is.null(held))
+    stop("data must be the data frame the scattergram was drawn from: this object does not ",
+         "keep its cases")
   # The methods passed in the place of data, as in addCommunities(S, c("lo", "wa")), would
   # otherwise be read as a variable of one column and stop far away with a message about it
-  if(!is.data.frame(data) && !is.matrix(data)) {
+  if(!is.null(data) && !is.data.frame(data) && !is.matrix(data)) {
     if(is.character(data) && all(!is.na(data)) &&
        all(vapply(data, function(m) !inherits(try(communityCode(m), silent=TRUE),
                                                "try-error"), logical(1))))
       stop("data must be the data frame the scattergram was drawn from; the methods go in ",
-           "community, as in addCommunities(scatObj, data, community=c(\"",
+           "community, as in addCommunities(scatObj, community=c(\"",
            paste(data, collapse="\", \""), "\"))")
     stop("data must be the data frame the scattergram was drawn from")
   }
@@ -309,10 +365,38 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     stop("community holds the same method more than once: ",
          paste(unique(codes[duplicated(codes)]), collapse=", "))
 
-  data <- as.data.frame(data)
+  # The active variables are taken from the object when data is not stated, and are the default
+  # ones when data holds them all. fromObject tells that the caller left it to the object what
+  # to compare, and so how to read it
+  fromObject <- is.null(data)
+  if(fromObject) {
+    data <- held$data
+    if(is.null(variables)) variables <- names(data)
+    outside <- setdiff(variables, names(data))
+    if(length(outside))
+      stop("the object keeps the active variables of the scattergram only, so data must be ",
+           "stated to compare the cases over: ", paste(outside, collapse=", "))
+  } else {
+    data <- as.data.frame(data)
+    if(is.null(variables)) {
+      fromObject <- !is.null(held) && all(names(held$data) %in% names(data))
+      variables <- if(fromObject) names(held$data) else names(data)
+    }
+  }
   missingVars <- setdiff(variables, names(data))
   if(length(missingVars))
     stop("variables not found in data: ", paste(missingVars, collapse=", "))
+  # An MCA takes its active variables as categories, so they are compared as such, ordered
+  # factors apart, which keep their order. When the caller states the variables of data, only
+  # those which would otherwise be refused are taken as nominal
+  if(is.null(nominal) && identical(held$type, "mca")) {
+    isNominal <- vapply(variables, function(v) {
+      x <- data[[v]]
+      if(is.ordered(x)) return(FALSE)
+      is.factor(x) || is.character(x) || is.logical(x) || (fromObject && v %in% names(held$data))
+    }, logical(1))
+    nominal <- variables[isNominal]
+  }
   if(!is.null(nominal) && (!is.character(nominal) || anyNA(nominal)))
     stop("nominal must hold names of variables")
   strangers <- setdiff(nominal, variables)
@@ -383,6 +467,11 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
          sampledNote(scatObj))
   }
   if(nrow(D) < 3) stop("at least three cases are needed to build a network of them")
+  # the groups are sorted by their weighted means, as surScat sorts its own
+  if(is.null(weight) && !is.null(held$weight)) {
+    caseWeight <- if(is.null(sampled)) held$weight else held$weight[sampled]
+    if(length(caseWeight) == nrow(D)) weight <- caseWeight
+  }
 
   # Standardizing first puts every variable on one footing; without it the variable of widest
   # range settles the likeness. The cosine needs each variable centred even without scale.
@@ -458,6 +547,7 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
   ids <- igraph::V(g)$name # membership comes in this order, which need not be the node order
   reports <- character(0)
   ranked  <- FALSE
+  indices <- NULL # one row per column added
   for(code in codes) {
     algo <- communityAlgorithms[[code]]
     limit <- if(is.null(maxNodes)) algo$maxNodes else maxNodes
@@ -486,6 +576,8 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
            "left without links, or choose another method."), call.=FALSE))
 
     memb <- igraph::membership(comm)
+    # that of the partition the method found, on the network it was given
+    modularity <- igraph::modularity(g, as.integer(memb), weights=w)
     memb <- as.integer(memb[match(ids, names(memb))]) # back to the order of the cases
     if(!is.null(profile)) memb <- memb[profile] # each case takes that of its profile
     lump <- lumpCommunities(memb, minSize, maxCommunities)
@@ -501,8 +593,23 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     frame <- data.frame(codesOut, stringsAsFactors=FALSE, check.names=FALSE)
     names(frame) <- column
 
+    held0 <- names(scatObj$nodes)
     scatObj <- addClusters(scatObj, frame, sort=sort, weight=weight,
                            maxGroups=maxGroups, rest=lump$rest)
+    added <- setdiff(names(scatObj$nodes), held0)
+    if(length(added)) { # none when maxGroups has skipped it
+      grouped <- if(is.na(lump$rest)) rep(TRUE, length(lump$clusters)) else lump$clusters != lump$rest
+      indices <- rbind(indices, data.frame(
+        column     = added,
+        method     = algo$name,
+        k          = if(is.null(k)) NA_real_ else k,
+        minL       = if(is.null(k)) minL else NA_real_,
+        groups     = lump$nGroups,
+        residual   = sum(!grouped),
+        modularity = modularity,
+        ch         = calinskiHarabasz(D[grouped, , drop=FALSE], lump$clusters[grouped]),
+        stringsAsFactors = FALSE))
+    }
 
     # Which of the two criteria gathered what, since the way out differs: minSize is lowered,
     # maxCommunities is raised, and the caller cannot tell which is in his way from a count
@@ -519,6 +626,14 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     message("Gathered into the residual group -- ", paste(reports, collapse="; "), ". Set ",
             if(ranked) "minSize=1 and maxCommunities=NULL " else "minSize=1 ",
             "to keep every community apart.")
+
+  # the rows of earlier calls are kept, as long as their columns are
+  earlier <- attr(scatObj, "communityIndex")
+  if(!is.null(earlier))
+    earlier <- earlier[earlier$column %in% setdiff(names(scatObj$nodes), indices$column), , drop=FALSE]
+  indices <- rbind(earlier, indices)
+  if(!is.null(indices)) rownames(indices) <- NULL
+  attr(scatObj, "communityIndex") <- indices
 
   return(scatObj)
 }

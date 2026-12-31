@@ -1,4 +1,23 @@
-# netCoin (2.1.55)
+# netCoin 2.1.56
+
+* `addCommunities()` no longer needs `data`: a `surScat()` object keeps the
+  active variables of its cases, so `addCommunities(S)` is enough. `data` is
+  only needed to compare the cases over other variables.
+* The default `variables` of `addCommunities()` are now the active ones,
+  instead of every column of `data`. Calls which relied on that default to
+  compare illustrative variables too must now state `variables`.
+* On a scattergram drawn by MCA, `addCommunities()` takes the nominal variables
+  as such without naming them in `nominal`.
+* `addCommunities()` now sorts the communities with the weights of `surScat()`
+  unless `weight` is stated.
+* `addCommunities()` now records, in the attribute `"communityIndex"`, the
+  number of groups, the residual cases, the modularity and the
+  Calinski-Harabasz index of every column it adds, to compare methods and
+  values of `k`.
+* The argument `clusters` of `surScat()` now also takes community detection
+  methods, as in `clusters="louvain"`.
+
+# netCoin 2.1.55
 
 * `addCommunities()` has a new argument, `k`, to link each case with its `k`
   nearest neighbours (shared nearest neighbours) instead of using the threshold
@@ -32,7 +51,7 @@
   without notice. The help calls the latter `"leading_eigen"`, not
   `"leiden_eigen"`, which is still accepted. `igraph` 1.2.7 or later is needed.
 
-# netCoin (2.1.54)
+# netCoin 2.1.54
 
 * `pathCoin()` now works with any `lavaan` model. The nodes are the variables
   in the regressions, observed or latent. Before, the links of latent variables
@@ -47,7 +66,7 @@
   planes.
 * The help of `surScat()` now describes how the graph draws the biplot vectors.
 
-# netCoin (2.1.53)
+# netCoin 2.1.53
 
 * `coocur()`: the attributes of the returned `cooc` object have changed.
   The old `n` (total sum of occurrences) is now `o`, and the old `m` (sum of

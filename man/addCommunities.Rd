@@ -6,11 +6,16 @@
 from surScat, taken from the network of similarities between its cases.
 }
 \value{
-A 'netCoin' object.
+A 'netCoin' object, with one more cluster column per method. Its attribute "communityIndex" is a
+data.frame with one row per column added by \code{addCommunities}: the name of the column
+(column), the method, the \code{k} or the \code{minL} which built the network, the number of
+groups, the number of cases in the residual group (residual), the modularity of the communities
+the method found, before the small ones are gathered, and the Calinski-Harabasz index of the
+groups (ch). See details.
 }
 
 \usage{
-addCommunities(scatObj, data, variables=names(data), community="lo",
+addCommunities(scatObj, data=NULL, variables=NULL, community="lo",
   scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman", "euclidean"),
   criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
   minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE,
@@ -18,9 +23,13 @@ addCommunities(scatObj, data, variables=names(data), community="lo",
 }
 \arguments{
 \item{scatObj}{A 'netCoin' object returned by \code{\link{surScat}}.}
-\item{data}{the data.frame the scattergram was drawn from.}
-\item{variables}{the variables the cases are compared over, three at least. All of them by
-default.}
+\item{data}{the data.frame the scattergram was drawn from. NULL (default) takes the active
+variables of the cases \code{surScat} analysed, which the object keeps in its attribute
+"communityData". It is only needed to compare the cases over other variables, or with objects
+built by earlier versions, which keep none.}
+\item{variables}{the variables the cases are compared over, three at least. NULL (default) takes
+the active variables of the scattergram or, when \code{data} does not hold them all, every column
+of \code{data}.}
 \item{community}{one or several community detection methods, each given by its two-letter code
 or by its name: edge_betweenness ("ed"), fast_greedy ("fa"), label_prop ("la"),
 leiden ("ld"), leading_eigen ("le"), louvain ("lo"), optimal ("op"), spinglass ("sp"),
@@ -48,8 +57,8 @@ clear \code{minSize}.}
 default, and 'name' becomes a prefix when several methods are asked for at once.}
 \item{sort}{sort the groups by their mean coordinate on the first axis. The residual group is
 pinned last whatever its coordinate.}
-\item{weight}{a vector of weights for the mean coordinate the groups are sorted by. It does
-not weigh the similarities themselves.}
+\item{weight}{a vector of weights for the mean coordinate the groups are sorted by. NULL
+(default) takes those of \code{surScat}. It does not weigh the similarities themselves.}
 \item{maxGroups}{clusterizations with more groups than this are skipped with a warning. See
 \code{\link{addClusters}}.}
 \item{maxNodes}{how large a network a method may be asked about, overriding the ceiling each
@@ -58,7 +67,10 @@ one carries. NULL keeps those.}
 the random state as it is. The random state of the caller is restored on exit either way.}
 \item{nominal}{names of the variables, among \code{variables}, to be treated as nominal. Each
 enters as one indicator column per category. Labelled vectors take their categories from their
-labels, only within the function. NULL (default) takes none as nominal.}
+labels, only within the function. NULL (default) takes none as nominal, except on a scattergram
+drawn by MCA: there, the active variables which are not ordered factors are taken as nominal, as
+\code{surScat} took them, when \code{data} or \code{variables} is left to its default, and
+otherwise the unordered factors, characters and logicals. \code{character(0)} takes none.}
 \item{k}{number of nearest neighbours of each case. When stated, the cases are linked with their
 neighbours instead of by a threshold, so \code{minL}, \code{maxL} and \code{criteria} cannot be
 stated along with it. NULL (default) links by \code{minL}.}
@@ -139,6 +151,14 @@ either, and each one carries the ceiling it can meet: cluster_optimal is exponen
 above a hundred nodes and cluster_edge_betweenness, which takes minutes on a few hundred, above
 three hundred, whereas cluster_louvain answers on thousands.
 
+To choose a method or a value of \code{k}, \code{attr(x, "communityIndex")} can be read. The
+modularity tells how well separated the communities are on their own network, so it compares
+methods run on the same one, but not different values of \code{k} or \code{minL}, which build
+different networks. \code{ch}, the between-group over the within-group variance of the variables
+compared, each divided by its degrees of freedom, does compare them: the higher the better. It
+leaves the residual group out, so it is to be read along with the number of residual cases, and
+it is comparable only among solutions over the same variables, standardized alike.
+
 When surScat collapsed the cases into patterns through \code{vPatterns}, the communities are
 found case by case and then reduced to the most frequent one of each pattern, as any other
 clusterization is. When surScat capped the nodes through \code{maxN}, the network is built on the
@@ -158,10 +178,17 @@ profiles <- rbind(c(2,2,0,0,0,0), c(0,0,2,2,0,0), c(0,0,0,0,2,2))
 data <- as.data.frame(profiles[kind,] + matrix(rnorm(1800, sd=.5), ncol=6))
 names(data) <- c("a", "b", "c", "d", "e", "f")
 S <- surScat(data, maxN=Inf, nclusters=3)
-S <- addCommunities(S, data, community=c("louvain", "walktrap"))
+S <- addCommunities(S, community=c("louvain", "walktrap"))
 # how the communities found match the kinds the data were made of
 table(kind, S$nodes[[grep("louvain", names(S$nodes))]])
 plot(S)
+
+# several numbers of neighbours, told apart by name, and their indices
+for(k in c(10, 30)) S <- addCommunities(S, k=k, name=paste0("k", k))
+attr(S, "communityIndex")
+
+# the same communities asked for from surScat itself
+surScat(data, nclusters=3, clusters="louvain")
 }
 }
 \author{

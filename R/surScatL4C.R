@@ -57,12 +57,14 @@ l4cClusters <- function(clusters) {
   known <- c(l4cMethods, "lpa", "lca")
   if(!is.character(clusters))
     stop("clusters must be TRUE, FALSE or the names of clustering methods: ",
-         paste(known, collapse=", "))
+         paste(known, collapse=", "), ", or of community detection methods")
   asked <- tolower(clusters)
   bad <- clusters[!(asked %in% known)]
   if(length(bad))
     stop("clusters takes the names of clustering methods (", paste(known, collapse=", "),
-         "), not ", paste0("\"", bad, "\"", collapse=", "))
+         ") or of community detection methods (", paste(vapply(communityAlgorithms,
+         function(a) a$name, character(1)), collapse=", "), "), not ",
+         paste0("\"", bad, "\"", collapse=", "))
   unique(asked)
 }
 
