@@ -125,10 +125,11 @@ table(S$nodes[[lou]], S$nodes$Species)
 
 Note what this does and does not recover. One species comes out clean, while the other two, closer to each other, are only partly told apart. Reversing the direction of any variable would leave these communities as they are. With `method = "pearson"` the cases are correlated instead, which compares only the *shape* of their profiles, and then the direction of each variable matters.
 
-Three arguments govern the result:
+These arguments govern the result:
 
 * `scale` standardizes the variables before comparing the cases. It is on by default, because without it the variable of widest range settles the likeness on its own.
 * `minL` is how alike two cases need to be to be linked. Raising it makes the network sparser, and the communities more and smaller.
+* `k`, stated instead of `minL`, links each case with its `k` nearest neighbours. The smaller it is, the more and smaller the communities.
 * `minSize` gathers the communities below it into a residual group, since a network of cases leaves isolated ones behind and igraph returns each of them as a community of its own. That group is pinned last and labelled with a word instead of a number, so it reads apart from the real ones.
 
 ```{r}

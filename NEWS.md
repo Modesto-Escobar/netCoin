@@ -1,5 +1,8 @@
-# netCoin (2.1.54)
+# netCoin (2.1.55)
 
+* `addCommunities()` has a new argument, `k`, to link each case with its `k`
+  nearest neighbours (shared nearest neighbours) instead of using the threshold
+  `minL`. `method` says how likeness is measured, now also `"euclidean"`.
 * `addCommunities()` now compares the cases by the cosine of their
   standardized values (`method="cosine"`), so that reversing a variable no
   longer changes the communities. `method="pearson"` gives the former
@@ -24,6 +27,9 @@
   for three variables at least, and gives clearer errors for `spinglass` on
   disconnected networks.
 * `caring()` no longer fails when `surScat` has clusters and only two variables.
+
+# netCoin (2.1.54)
+
 * `pathCoin()` now works with any `lavaan` model. The nodes are the variables
   in the regressions, observed or latent. Before, the links of latent variables
   were lost in models mixing both types.

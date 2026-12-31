@@ -88,8 +88,8 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
   big   <- names(sizes)[sizes >= threshold]
   if(!length(big))
     stop("every community holds fewer than ", threshold, " cases, so all of them would be ",
-         "gathered into the residual group. Lower minSize, or lower minL so that the ",
-         "network is denser and its communities larger.")
+         "gathered into the residual group. Lower minSize, or make the network denser, by ",
+         "lowering minL or raising k, so that its communities are larger.")
 
   # Big ones first, by decreasing size; sort=TRUE renumbers them by coordinate afterwards
   ordered <- names(sort(sizes[big], decreasing=TRUE))
@@ -126,12 +126,77 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
 }
 
 
+## neighbourNetwork ----
+# Network of shared nearest neighbours between cases. Each case takes as neighbours the k most
+# like it by measure, and two cases are linked by the Jaccard index of their neighbourhoods,
+# those below 1/15 left out, as Seurat does.
+#
+# The nodes are the distinct rows of D, the profiles of answers: in a survey many cases answer
+# alike, and case by case they would have only their copies for neighbours. So k counts
+# profiles, each link weighs the cases it joins, and the links among identical cases are a loop
+# on their node, which gives the modularity the network of cases would have. Every profile as
+# near as the k-th counts as a neighbour, so that ties are not settled by the order of the data.
+# A profile with no likeness to speak of (at the average on every variable for the cosine,
+# constant for a correlation) is left isolated.
+#
+# Answers the network and the node standing for every case.
+neighbourNetwork <- function(D, k, measure="cosine") {
+  D <- as.matrix(D)
+  key <- do.call(paste, c(as.data.frame(round(D, 8)), sep="\r"))
+  first <- !duplicated(key)
+  profile <- match(key, key[first])
+  U <- D[first, , drop=FALSE]
+  m <- nrow(U)
+  f <- tabulate(profile, m)
+  if(m < 3) stop("at least three different profiles of answers are needed to take neighbours")
+  if(k > m-1) {
+    warning("k=", k, " exceeds the ", m-1, " other profiles of answers there are, so every ",
+            "profile takes all of them as neighbours. Lower k.", call.=FALSE)
+    k <- m-1
+  }
+
+  # distances between profiles, whose order is all that matters
+  if(measure == "euclidean") d <- as.matrix(stats::dist(U))
+  else if(measure == "kendall") d <- 1 - suppressWarnings(stats::cor(t(U), method="kendall"))
+  else {
+    if(measure == "spearman") U <- t(apply(U, 1, rank))
+    if(measure != "cosine") U <- U - rowMeans(U) # a correlation is the cosine of centred rows
+    size <- sqrt(rowSums(U^2))
+    flat <- size <= 1e-12
+    d <- 1 - tcrossprod(U/ifelse(flat, 1, size))
+    d[flat, ] <- NA
+    d[, flat] <- NA
+  }
+  d[is.na(d)] <- Inf
+  diag(d) <- Inf
+  A <- d <= apply(d, 1, function(x) sort(x, partial=k)[k]) + 1e-8 & is.finite(d)
+
+  N <- A*1
+  diag(N) <- 1
+  common <- tcrossprod(N)
+  size <- rowSums(N)
+  W <- common/(outer(size, size, "+") - common)
+  W[W < 1/15] <- 0
+  W <- W*outer(f, f)
+
+  nodes <- sprintf(paste0("%0", nchar(m), "d"), seq_len(m))
+  at <- which(W > 0 & upper.tri(W), arr.ind=TRUE)
+  edges <- data.frame(from=nodes[at[,1]], to=nodes[at[,2]], value=W[at])
+  same <- which(f > 1)
+  if(length(same))
+    edges <- rbind(edges, data.frame(from=nodes[same], to=nodes[same],
+                                     value=f[same]*(f[same]-1)/2))
+  list(g=igraph::graph_from_data_frame(edges, directed=FALSE, vertices=data.frame(name=nodes)),
+       profile=profile)
+}
+
+
 ## addCommunities ----
 # Add to a scattergram one cluster column per community detection method, taken from the
 # network of similarities between its cases.
 #
 # The cases are compared with one another over the variables, and a link joins two cases which
-# are alike. The communities of that network are then a grouping of cases, of the same shape as
+# are alike: those above a threshold, minL, or each case and its k nearest. The communities of that network are then a grouping of cases, of the same shape as
 # any other clusterization, and reach the node table through addClusters.
 #
 # The likeness is by default the cosine of the angle between the two cases, each variable
@@ -147,7 +212,9 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
 # community: one or several methods, by code ("lo") or by name ("louvain")
 # scale: divide each variable by its standard deviation before comparing the cases. On by
 #        default, since over variables of unlike ranges the widest would settle the likeness
-# method: "cosine", or the correlation netCorr is to compute between the cases
+# method: how alike two cases are: "cosine", a correlation between them, or "euclidean", a
+#         distance, which only neighbours can be taken by
+# k: how many neighbours each case is linked with, instead of the threshold. See neighbourNetwork
 # minSize: communities below this are gathered into a residual group. See lumpCommunities
 # maxCommunities: how many groups may come out at most, the residual one among them. NULL
 #                 leaves as many as clear minSize. See lumpCommunities
@@ -161,10 +228,10 @@ lumpCommunities <- function(membership, minSize, maxCommunities=NULL) {
 #          category. It is the caller who says so: a labelled vector may as well hold a
 #          scale as a nominal variable, and nothing in it tells them apart
 addCommunities <-function(scatObj, data, variables=names(data), community="lo",
-                           scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman"),
+                           scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman", "euclidean"),
                            criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
                            minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE, weight=NULL,
-                           maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL) {
+                           maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL, k=NULL) {
   if(!inherits(scatObj, "netCoin"))
     stop("scatObj must be a netCoin object returned by surScat")
   if(missing(data) || is.null(data))
@@ -192,11 +259,26 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     # only honoured by rounding down
     maxCommunities <- as.integer(maxCommunities)
   }
+  measures <- c("cosine", "pearson", "kendall", "spearman", "euclidean")
+  measure <- measures[pmatch(tolower(method[1]), measures)]
+  if(!is.null(k)) {
+    if(length(k) != 1 || !is.numeric(k) || is.na(k) || k < 1 || k != round(k))
+      stop("k must be a whole number of neighbours, 1 or more, or NULL to link the cases by minL")
+    if(!missing(minL) || !missing(maxL) || !missing(criteria))
+      stop("k links each case with its nearest neighbours, while minL, maxL and criteria ",
+           "select the links by a threshold: state one way or the other")
+  }
+  # netCorr knows two more correlations, which only a threshold can select by
+  if(is.na(measure) && (!is.null(k) || is.na(pmatch(tolower(method[1]), c("partial", "dcor")))))
+    stop("\"", method[1], "\" is not an available method: ", paste(measures, collapse=", "))
+  if(is.null(k) && identical(measure, "euclidean"))
+    stop("a distance has no threshold to link the cases by: state k, the number of ",
+         "neighbours of each")
   # The default of minL is a similarity. Read as a probability it would ask for p values of
   # at least 0.3 among those below maxL, leaving out the very links which are wanted
   if(missing(minL) && grepl("^p($|\\()", tolower(criteria[1]))) minL <- 0
   # A cosine has no statistic of its own to select the links by
-  cosine <- !is.na(pmatch(tolower(method[1]), "cosine"))
+  cosine <- identical(measure, "cosine")
   if(cosine && tolower(criteria[1]) != "value")
     stop("the cosine of two cases has no significance test, so criteria must be \"value\". ",
          "State method=\"pearson\" to select the links by \"", criteria[1], "\".")
@@ -331,7 +413,12 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
   # The nodes of the network are the cases, named by their position among the ones drawn,
   # padded so that the names read in order
   cases <- sprintf(paste0("%0", nchar(nrow(D)), "d"), seq_len(nrow(D)))
-  if(cosine) {
+  profile <- NULL # the node standing for every case, when the nodes are not the cases
+  if(!is.null(k)) {
+    net <- neighbourNetwork(D, k, measure)
+    g <- net$g
+    profile <- net$profile
+  } else if(cosine) {
     # a case at the average on every variable points nowhere, and is like no other
     size <- sqrt(rowSums(D^2))
     unit <- D/ifelse(size > 1e-12, size, 1)
@@ -349,7 +436,7 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
                  pairwise=pairwise, linkBipolar=FALSE)
     g <- toIgraph(N)
   }
-  if(igraph::vcount(g) != nrow(D))
+  if(is.null(profile) && igraph::vcount(g) != nrow(D))
     stop("the network came back with ", igraph::vcount(g), " nodes for ",
          nrow(D), " cases") # not reachable through the arguments; guards a silent misalignment
 
@@ -382,7 +469,7 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     if(code == "sp" && !igraph::is_connected(g))
       stop("spinglass needs a connected network, and this one falls into ",
            igraph::count_components(g), " components, ", sum(igraph::degree(g) == 0),
-           " of them isolated cases. Lower minL or choose another method.")
+           " of them isolated. Lower minL, raise k or choose another method.")
 
     # Seeded once per method rather than once for the call, so that each method answers the
     # same whichever others were asked for alongside it: otherwise a method would inherit
@@ -397,6 +484,7 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
 
     memb <- igraph::membership(comm)
     memb <- as.integer(memb[match(ids, names(memb))]) # back to the order of the cases
+    if(!is.null(profile)) memb <- memb[profile] # each case takes that of its profile
     lump <- lumpCommunities(memb, minSize, maxCommunities)
 
     # The column is named in the "method(k)" style the rest of the scattergram follows, so

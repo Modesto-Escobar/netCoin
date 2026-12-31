@@ -11,10 +11,10 @@ A 'netCoin' object.
 
 \usage{
 addCommunities(scatObj, data, variables=names(data), community="lo",
-  scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman"),
+  scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman", "euclidean"),
   criteria="value", minL=0.3, maxL=Inf, pairwise=FALSE,
   minSize=0.01, maxCommunities=NULL, name=NULL, sort=TRUE,
-  weight=NULL, maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL)
+  weight=NULL, maxGroups=25, maxNodes=NULL, seed=2020, nominal=NULL, k=NULL)
 }
 \arguments{
 \item{scatObj}{A 'netCoin' object returned by \code{\link{surScat}}.}
@@ -27,8 +27,8 @@ leading_eigen ("le"), louvain ("lo"), optimal ("op"), spinglass ("sp"), walktrap
 One cluster column is added per method.}
 \item{scale}{divide each variable by its standard deviation. A variable named in \code{nominal}
 then weighs as one numeric variable, however many categories it has.}
-\item{method}{how alike two cases are: "cosine" (default), or their correlation by "pearson",
-"kendall" or "spearman". See details.}
+\item{method}{how alike two cases are: "cosine" (default), their correlation by "pearson",
+"kendall" or "spearman", or their "euclidean" distance, which needs \code{k}. See details.}
 \item{criteria}{which statistic the links are filtered on, "value" for the cosine or the
 correlation itself, or, with a correlation, "p" for its significance.}
 \item{minL}{lowest value of \code{criteria} a pair of cases needs to be linked. 0.3 by default,
@@ -59,6 +59,9 @@ the random state as it is. The random state of the caller is restored on exit ei
 \item{nominal}{names of the variables, among \code{variables}, to be treated as nominal. Each
 enters as one indicator column per category. Labelled vectors take their categories from their
 labels, only within the function. NULL (default) takes none as nominal.}
+\item{k}{number of nearest neighbours of each case. When stated, the cases are linked with their
+neighbours instead of by a threshold, so \code{minL}, \code{maxL} and \code{criteria} cannot be
+stated along with it. NULL (default) links by \code{minL}.}
 }
 \details{
 The cases are compared with one another over the variables, and a link joins two cases which are
@@ -81,6 +84,16 @@ for variables all pointing the same way.
 
 Either way, comparing cases over very few variables says very little, and fewer than three are
 refused.
+
+There are two ways of choosing the pairs of cases to link: those above a threshold, \code{minL},
+or, with \code{k}, the neighbourhoods. In the latter each case takes as neighbours the \code{k}
+most like it by \code{method}, and two cases are linked by the share of neighbours they have in
+common (the Jaccard index, those below 1/15 left out). Cases answering alike are a single node of
+this network, so \code{k} counts distinct profiles of answers and \code{maxNodes} limits their
+number. \code{k} takes the place of \code{minL} and weighs as much: the smaller it is, the more
+and the smaller the communities. There is no value of it fit for every data set, so it is worth
+trying several; on simulated data, numbers around a tenth of the profiles did well, while 15 was
+too small.
 
 Numeric and labelled variables enter by their values, and ordered factors by the order of
 their levels. Unordered factors, character and logical variables are refused unless named in
