@@ -27,6 +27,10 @@
   for three variables at least, and gives clearer errors for `spinglass` on
   disconnected networks.
 * `caring()` no longer fails when `surScat` has clusters and only two variables.
+* `netCoin()` and `addCommunities()` now offer the Leiden method, as `"leiden"`
+  (`"ld"`). Before, `netCoin(community="leiden")` ran leading eigenvector
+  without notice. The help calls the latter `"leading_eigen"`, not
+  `"leiden_eigen"`, which is still accepted. `igraph` 1.2.7 or later is needed.
 
 # netCoin (2.1.54)
 

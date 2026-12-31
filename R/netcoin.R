@@ -31,6 +31,11 @@ netCoin <- function(nodes = NULL, links = NULL, tree = NULL,
     stop("Using netCoin function to change netCoin object attributes is deprecated. Use addNetCoin instead.")
   }
 
+  # rD3plot reads only the first two letters of community, so "leiden" would run the leading
+  # eigenvector method there. It is kept from it and worked out here once the network is built
+  leiden <- length(community) == 1 && tolower(sub("^cluster_", "", community)) %in% c("leiden", "ld")
+  if(leiden) community <- NULL
+
   if(!is.null(nodes)){
     nodes <- as.data.frame(nodes)
   }
@@ -63,8 +68,13 @@ netCoin <- function(nodes = NULL, links = NULL, tree = NULL,
         scenarios = scenarios, help = help, helpOn = helpOn,
         mode = mode, roundedItems = roundedItems, controls = controls, cex = cex,
         background = background, defaultColor = defaultColor,
-        language = language, dir = dir)
+        language = language, dir = if(!leiden) dir)
   class(net) <- c("netCoin",class(net))
+
+  if(leiden){
+    net <- addLeiden(net)
+    if(!is.null(dir)) rD3plot:::netCreate(net, dir)
+  }
 
   if(!is.null(centrality)){
     columns <- calCentr(net, centrality)$nodes
@@ -74,6 +84,21 @@ netCoin <- function(nodes = NULL, links = NULL, tree = NULL,
   }
 
   return(net)
+}
+
+## addLeiden ----
+# Add the Leiden communities of a network to its nodes, as rD3plot does with the other methods.
+# The algorithm takes undirected networks only, so the direction of the links is left aside
+addLeiden <- function(net){
+  undirected <- net
+  undirected$options$showArrows <- FALSE
+  memb <- igraph::membership(igraph::cluster_leiden(toIgraph(undirected),
+                                                   objective_function="modularity"))
+  memb <- as.integer(memb)
+  net$nodes$community <- paste0("G.", sprintf(paste0("%0", nchar(max(memb)), "d"), memb))
+  if(!("community" %in% unlist(net$options[c("nodeShape","nodeColor")])))
+    net$options$nodeGroup <- "community"
+  net
 }
 
 ## layoutCompute ----

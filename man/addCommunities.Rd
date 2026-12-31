@@ -23,8 +23,8 @@ addCommunities(scatObj, data, variables=names(data), community="lo",
 default.}
 \item{community}{one or several community detection methods, each given by its two-letter code
 or by its name: edge_betweenness ("ed"), fast_greedy ("fa"), label_prop ("la"),
-leading_eigen ("le"), louvain ("lo"), optimal ("op"), spinglass ("sp"), walktrap ("wa").
-One cluster column is added per method.}
+leiden ("ld"), leading_eigen ("le"), louvain ("lo"), optimal ("op"), spinglass ("sp"),
+walktrap ("wa"). One cluster column is added per method. Leiden maximizes the modularity.}
 \item{scale}{divide each variable by its standard deviation. A variable named in \code{nominal}
 then weighs as one numeric variable, however many categories it has.}
 \item{method}{how alike two cases are: "cosine" (default), their correlation by "pearson",
@@ -122,11 +122,11 @@ community falling to either of them ends up in it. Note that \code{maxGroups} is
 these two: it gathers nothing, it merely refuses a clusterization of too many groups, so a
 \code{maxCommunities} at or below it means the column is always added.
 
-Three of the methods draw on the random number generator, and so answer differently on the same
-network from one run to the next: louvain and label propagation sweep the nodes in a random
-order, and spinglass anneals from a random state. The other five (edge betweenness, fast greedy,
+Four of the methods draw on the random number generator, and so may answer differently on the
+same network from one run to the next: louvain, leiden and label propagation sweep the nodes in a
+random order, and spinglass anneals from a random state. The other five (edge betweenness, fast greedy,
 leading eigenvector, optimal and walktrap) return the same communities every time. Left to run
-unseeded, the unstable three move their communities between runs, and with them the sizes
+unseeded, the unstable four move their communities between runs, and with them the sizes
 \code{minSize} is read against, so that the same \code{minSize} gathers a different set of
 communities each time. \code{seed} therefore defaults to 2020, as in \code{\link{surScat}}, and
 is set afresh before each method, so that a method answers the same whichever others were asked

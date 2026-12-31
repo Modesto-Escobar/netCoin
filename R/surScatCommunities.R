@@ -9,10 +9,10 @@
 # cluster_optimal is exponential and gives up inside igraph well below a thousand. The cap
 # is stated per method so that the refusal names a number the method can actually meet,
 # rather than letting igraph fail deep inside with a message about none of this.
-# random marks the three which draw on the random number generator, and so answer differently
-# on the same network from one run to the next: louvain and label propagation sweep the nodes
-# in a random order, and spinglass anneals from a random state. The other five are determinate.
-# Only these three need the seed, but it is set for all of them alike, since a method may be
+# random marks the four which draw on the random number generator, and so answer differently
+# on the same network from one run to the next: louvain, leiden and label propagation sweep the
+# nodes in a random order, and spinglass anneals from a random state. The other five are determinate.
+# Only these four need the seed, but it is set for all of them alike, since a method may be
 # given the generator by igraph for a reason this list does not know about.
 # fun takes the network and the similarities of its links. Edge betweenness is the one which
 # leaves them out: igraph reads its weights as distances, the reverse of what a similarity
@@ -25,6 +25,9 @@ communityAlgorithms <- list(
             fun=function(g, w) igraph::cluster_fast_greedy(g, weights=w)),
   la = list(name="labelProp",       maxNodes=Inf,  random=TRUE,
             fun=function(g, w) igraph::cluster_label_prop(g, weights=w)),
+  ld = list(name="leiden",          maxNodes=Inf,  random=TRUE,
+            fun=function(g, w) igraph::cluster_leiden(g, objective_function="modularity",
+                                                      weights=w)),
   le = list(name="leadingEigen",    maxNodes=Inf,  random=FALSE,
             fun=function(g, w) igraph::cluster_leading_eigen(g, weights=w)),
   lo = list(name="louvain",         maxNodes=Inf,  random=TRUE,
@@ -42,8 +45,8 @@ communityAlgorithms <- list(
 # Reduce one community method to its two-letter code, accepting the code itself ("lo"), the
 # igraph name ("louvain", "cluster_louvain", "fast_greedy"), the name this file gives it or
 # an unambiguous beginning of that name ("walk"). Matching on the first two letters alone
-# would read "leiden", a method not offered here, as leading eigenvector. "leiden_eigen" is
-# taken for the latter because the help of netCoin calls it so. Unlike the congloControl of
+# would read "leiden" as leading eigenvector. "leiden_eigen" is still taken for the latter,
+# as the help of netCoin used to call it so. Unlike the congloControl of
 # rD3plot, which warns and falls back to no communities at all, an unreadable method stops:
 # it was asked for by name and dropping it silently would leave the caller with fewer
 # columns than requested and no clue why.
@@ -283,7 +286,7 @@ addCommunities <-function(scatObj, data, variables=names(data), community="lo",
     stop("the cosine of two cases has no significance test, so criteria must be \"value\". ",
          "State method=\"pearson\" to select the links by \"", criteria[1], "\".")
 
-  # Three of the methods draw on the random number generator, so without a seed the same
+  # Four of the methods draw on the random number generator, so without a seed the same
   # call answers differently from one run to the next: the communities move, their sizes
   # move with them, and which of them minSize gathers moves too, which reads as if minSize
   # itself were behaving erratically. The generator is left as it was found, as surScat
