@@ -4,9 +4,9 @@
 # the other factors are not kept in the object. It is list(type, table, variance, rotated):
 #   table:    of a pca, the (weighted) correlation of every quantitative variable with every
 #             component, and h2, the share of its variance they account for between them.
-#             Of an mca, which has no loadings, the discrimination measures: the correlation
-#             ratio (eta squared) of every qualitative variable on every factor, and the
-#             squared correlation for a quantitative one.
+#             Of an mca, which has no loadings, and of a famd, the discrimination measures:
+#             the correlation ratio (eta squared) of every qualitative variable on every
+#             factor, and the squared correlation for a quantitative one.
 #   variance: the eigenvalue and the percentage of variance (or inertia) of every factor, as
 #             the axes of the graph are labelled.
 #   rotated:  the loadings after every rotation asked for in layouts, named after it.

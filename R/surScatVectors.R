@@ -32,7 +32,7 @@ nonLinearPlanes <- c("tsne", "umap", "nmf")
 
 ## biplotData ----
 # The variables of the biplot, case by case: active ones of an MCA are qualitative whatever
-# they hold; any other is quantitative when the table of the cases (B) holds it as a number,
+# they hold; any other (those of a FAMD included) is quantitative when the table of the cases (B) holds it as a number,
 # and qualitative otherwise.
 biplotData <- function(B, variables, active, type, weight=NULL) {
   data <- lapply(setNames(variables, variables), function(v) {

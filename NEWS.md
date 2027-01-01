@@ -1,3 +1,14 @@
+# netCoin 2.1.58
+
+* `surScat()` has a new `type="famd"`, the factor analysis of mixed data of
+  Pagès (2004), for quantitative and qualitative active variables together,
+  with or without weights. With variables of one kind only it is exactly the
+  PCA or the MCA. The default `type` does not change.
+* The coordinates of the MCA of `surScat()` are now the usual principal
+  coordinates, whose variance on each factor is its eigenvalue; before, they
+  were divided by the square root of the number of active variables. Only plots
+  with `scaleAxes=FALSE` change.
+
 # netCoin 2.1.57
 
 * New function `semCoin()` draws any `lavaan` model with one group and one

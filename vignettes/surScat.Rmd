@@ -36,7 +36,7 @@ head(iris, 3)
 S <- surScat(iris, variables = names(iris), active = names(iris)[1:4])
 ```
 
-All four active variables are numeric, so `surScat()` runs a **principal component analysis**. Had any of them been a factor it would have run a multiple correspondence analysis instead; `type` states it explicitly. Each axis is labelled with the share of variance it accounts for:
+All four active variables are numeric, so `surScat()` runs a **principal component analysis**. Had any of them been a factor it would have run a multiple correspondence analysis instead; `type` states it explicitly, and also takes a third analysis for [mixed data](#mixed-data). Each axis is labelled with the share of variance it accounts for:
 
 ```{r}
 S$options$axesLabels
@@ -78,6 +78,42 @@ for (v in c("Groups(2)", "Species")) {
 }
 par(op)
 ```
+
+# Mixed data
+
+When the active variables are of both kinds, `type = "famd"` analyses them together by the **factor analysis of mixed data** (FAMD) of Jérôme Pagès (2004). It is a principal component analysis of a table holding the quantitative variables standardized and, for every category of the qualitative ones, its 0/1 indicator less its proportion *p* and divided by √*p*. The two kinds are thereby put on one footing: on any single factor, a variable of either kind counts for 1 at most.
+
+`mtcars` holds measurements of 32 cars next to two traits coded 0/1, which are turned into factors to be taken as qualitative:
+
+```{r}
+cars <- mtcars[, c("mpg", "hp", "wt", "am", "vs")]
+cars$am <- factor(cars$am, labels = c("automatic", "manual"))
+cars$vs <- factor(cars$vs, labels = c("V-shaped", "straight"))
+M <- surScat(cars, type = "famd", biplot = TRUE)
+M$options$axesLabels
+```
+
+A factor is read through the variables: the squared correlation of each quantitative one with it, and the correlation ratio (eta squared) of each qualitative one. Both run from 0 to 1, and those of the active variables add up to the eigenvalue of the factor:
+
+```{r}
+scatTables(M, "loadings")
+```
+
+With `biplot = TRUE`, the interactive graph draws next to the cases an arrow for every quantitative variable and a point for every category of the qualitative ones:
+
+```{r eval = FALSE}
+plot(M)
+```
+
+These points are worth keeping in mind:
+
+* The analysis has to be asked for. Without `type`, mixed variables go through multiple correspondence analysis, which takes every value of a quantitative variable as a category.
+* A variable is quantitative when `is.numeric()` says so. Labelled vectors, such as those `haven` reads from SPSS or Stata files, are numeric, so the nominal ones have to be turned into factors first with `haven::as_factor()`.
+* When all the active variables are of one kind, `type = "famd"` is exactly the principal component analysis or the multiple correspondence analysis.
+* `weight` works as with the other types.
+* With mixed data there are neither latent profiles or classes nor rotations, and `clusterIndex = "bic"` gives way to the Calinski-Harabasz index.
+
+The method is described in Pagès, J. (2004). [Analyse factorielle de données mixtes](https://www.numdam.org/item/RSA_2004__52_4_93_0/). *Revue de Statistique Appliquée*, 52(4), 93-111.
 
 # Adding clusterizations
 

@@ -246,7 +246,7 @@ surCoin<-function(data,variables=names(data), commonlabel=NULL,
 # surScat is a wrapper to build a netCoin object from an original non-dichotomized data.frame and see frequencies.
 surScat <- function(data, variables=names(data), active=variables, columns=NULL,
                      patterns=FALSE, vPatterns=variables, weight=NULL, seed=2020, maxN=2000, jitter=0,
-                     type=c("mca", "pca"), xaxis=NULL, yaxis=NULL, scaleAxes=TRUE, nfactors=2, critFactors=0,
+                     type=c("mca", "pca", "famd"), xaxis=NULL, yaxis=NULL, scaleAxes=TRUE, nfactors=2, critFactors=0,
                      layouts=NULL, suffix=NULL, alignTo=NULL,
                      nclusters=2, clusterOn=c("factors", "variables"), scaleClusters=NULL, nstart=25,
                      clusterIndex=c("ch", "silhouette", "bic"), sortClusters=TRUE,
@@ -371,6 +371,12 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   }
   if(!is.null(weight) && length(weight)!=nrow(data)) stop("Weights have not the correct dimensions")
   if(!all(vPatterns %in% variables)) stop("vPatterns must be a subset of variables")
+  # with active variables of one kind only, the analysis of mixed data is the pca or the mca
+  # itself, which are run as such (see surScatFamd.R)
+  if(type=="famd") {
+    numActive <- vapply(data[, active, drop=FALSE], is.numeric, NA)
+    if(all(numActive)) type <- "pca" else if(!any(numActive)) type <- "mca"
+  }
   # a variable plotted on an axis takes part in the analysis as an illustrative one, so that it
   # goes through the complete-cases filter below and stays aligned with the factorial coordinates
   variables <- union(variables, na.omit(c(xAxis$variable, yAxis$variable)))
@@ -419,6 +425,22 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     vm <- m # dichotomized active variables, for clustering on clusterOn="variables"
     l4cData <- m # and for looking4clusters, as they are
   }
+  else if(type=="famd") { # active variables of both kinds
+    B <- as.data.frame(D) # a tibble would not take the row names set further on
+    quanti <- active[vapply(D[, active, drop=FALSE], is.numeric, NA)]
+    others <- setdiff(variables, quanti)
+    B[, others] <- as.data.frame(droplevels(as_factor(B[,others, drop=FALSE])))
+    B[, quanti] <- as.data.frame(lapply(B[,quanti, drop=FALSE], as.numeric))
+    for(v in setdiff(active, quanti)) B[[v]] <- droplevels(as.factor(B[[v]]))
+    b <- B[, active, drop=FALSE]
+    fd <- famdData(b, weight)
+    if(nExtract > fd$dims)
+      stop(paste0("only ",fd$dims," factors can be extracted from these active variables"))
+    ff <- layoutFamd(fd$coded, nExtract, fd$dims, weight)
+    rownames(ff) <- rownames(b)
+    vm <- fd$grouped # for clustering on clusterOn="variables"
+    l4cData <- fd$raw # and for looking4clusters
+  }
   else {
     if(length(active)<2) {
       if(autoType) stop("Only one quantitative active variable was found, so type=\"pca\" was chosen automatically. Include at least one more active variable, or set type=\"mca\" explicitly.")
@@ -464,6 +486,12 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   eig <- attr(ff, "eigenvalues")
   nUse <- max(1L, sum(eig[seq_len(nfactors)] > critFactors*mean(eig)))
   fm <- ff[, seq_len(nUse), drop=FALSE]
+  # layoutMca takes masses which add up to the number of variables, not to 1, so its
+  # eigenvalues are the right ones but its coordinates come out divided by the square root of
+  # that number. It is put back, so that the variance of a factor is its eigenvalue, but only
+  # once the clustering space is taken: k-means cannot tell one scale from another, whereas on
+  # cases piled up on a few patterns the mere rounding of a rescaling can change its groups
+  if(type=="mca") ff <- ff*sqrt(ncol(b))
   # the scattergram itself is always two-dimensional, but each of its axes is either a factorial
   # one or an observed variable, taken from D so that it keeps its own values (the copy held in B
   # may have been turned into a factor for the node table)
@@ -479,7 +507,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   axisName <- function(ax) if(is.na(ax$variable)) colnames(ff)[ax$factor] else ax$variable
   # how each axis is named to the reader, in its labels and in the description of each case
   axisTitle <- function(ax) {
-    if(is.na(ax$variable)) return(paste0(if(type=="mca") "F" else "PC", ax$factor))
+    if(is.na(ax$variable)) return(paste0(if(type=="pca") "PC" else "F", ax$factor))
     lab <- attr(data[[ax$variable]], "label")
     if(is.null(lab)) ax$variable else as.character(lab)
   }
@@ -516,12 +544,13 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   # k-means weighs every column by its own spread, so a dominant first factor would cut the
   # groups along it alone and they would read as bands on a plot whose axes are standardized.
   # Standardizing the clustering space gives each axis the same say, as the picture does.
-  # Dichotomized indicators are the exception: standardizing them turns a "yes" in a category
-  # held by a proportion p into sqrt((1-p)/p) units, so the rare ones would take over the
-  # distances and the groups would single out the few cases holding them. Left raw, the squared
-  # distance between two cases is the number of categories they differ in.
+  # Dichotomized indicators, alone (mca) or next to quantitative variables (famd), are the
+  # exception: standardizing them turns a "yes" in a category held by a proportion p into
+  # sqrt((1-p)/p) units, so the rare ones would take over the distances and the groups would
+  # single out the few cases holding them. Left raw, the squared distance between two cases on
+  # qualitative variables is the number of categories they differ in.
   if(is.null(scaleClusters))
-    scaleClusters <- !(clusterOn=="variables" && type=="mca")
+    scaleClusters <- !(clusterOn=="variables" && type!="pca")
   if(scaleClusters) {
     sdv <- apply(cm, 2, stats::sd)
     sdv[sdv==0 | is.na(sdv)] <- 1 # a constant column carries no information: leave it be
@@ -551,6 +580,11 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   fits <- lapply(ks, function(i) stats::kmeans(cm, centers=i, nstart=nstart))
   kIndex <- NULL
   kAll <- ks # the numbers of groups the index weighs: those of the solutions, and 1 for the BIC when stated
+  if(autoK && clusterIndex=="bic" && type=="famd") {
+    warning("clusterIndex=\"bic\" rests on a latent model, and none takes quantitative and ",
+            "qualitative variables together: Calinski-Harabasz is used instead", call.=FALSE)
+    clusterIndex <- "ch"
+  }
   if(autoK && clusterIndex=="bic") {
     # the BIC is that of the latent model suiting the type of analysis, which then settles the
     # number of groups of every method; without its package, Calinski-Harabasz stands in for
@@ -574,8 +608,8 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
   if(autoK) {
     # The groups are judged on every active variable, whatever space k-means clustered on:
     # standardized for pca, the 0/1 indicators of their categories for mca (where the squared
-    # distance between two cases is the number of categories they differ in). On the few
-    # factors k-means takes by default, a plane holding no clear-cut groups can be cut ever
+    # distance between two cases is the number of categories they differ in), both for famd.
+    # On the few factors k-means takes by default, a plane holding no clear-cut groups can be cut ever
     # finer for an ever better index, which ends up choosing the largest number of groups
     # weighed; judged on the whole of the active variables, a cut that only splits the plane
     # gains nothing. The BIC of the latent models rests on the active variables as well.
@@ -780,7 +814,7 @@ surScat <- function(data, variables=names(data), active=variables, columns=NULL,
     xnc[['options']][['nodeTextDynamic']] <- "scat"
   }
   # The plane of the first two factors is the factorial analysis itself, and is named after it
-  # ("PCA", "MCA"); any other pair keeps the name of its two axes, as in "F1-F3"
+  # ("PCA", "MCA", "FAMD"); any other pair keeps the name of its two axes, as in "F1-F3"
   if(is.na(xAxis$variable) && is.na(yAxis$variable) && xAxis$factor==1 && yAxis$factor==2)
     attr(xnc, "planeName") <- toupper(type)
   # Store case-to-pattern mapping if patterns were collapsed, for later use by addClusters.

@@ -281,8 +281,8 @@ neighbourNetwork <- function(D, k, measure="cosine") {
 #       twice. 2020 as in surScat; NULL leaves the generator alone. See below
 # nominal: which of the variables are nominal, each to enter as one indicator column per
 #          category. It is the caller who says so: a labelled vector may as well hold a
-#          scale as a nominal variable, and nothing in it tells them apart. An MCA scattergram is
-#          the exception, as surScat has already taken its active variables as nominal
+#          scale as a nominal variable, and nothing in it tells them apart. MCA and FAMD
+#          scattergrams are the exception, as surScat has already taken variables as nominal
 # Every column added gets a row in the attribute "communityIndex", to compare methods and k
 addCommunities <-function(scatObj, data=NULL, variables=NULL, community="lo",
                            scale=TRUE, method=c("cosine", "pearson", "kendall", "spearman", "euclidean"),
@@ -389,11 +389,15 @@ addCommunities <-function(scatObj, data=NULL, variables=NULL, community="lo",
   # An MCA takes its active variables as categories, so they are compared as such, ordered
   # factors apart, which keep their order. When the caller states the variables of data, only
   # those which would otherwise be refused are taken as nominal
-  if(is.null(nominal) && identical(held$type, "mca")) {
+  if(is.null(nominal) && isTRUE(held$type %in% c("mca", "famd"))) {
     isNominal <- vapply(variables, function(v) {
       x <- data[[v]]
       if(is.ordered(x)) return(FALSE)
-      is.factor(x) || is.character(x) || is.logical(x) || (fromObject && v %in% names(held$data))
+      is.factor(x) || is.character(x) || is.logical(x) ||
+        # and so are those the analysis took as categories: every active one of an MCA, the
+        # qualitative ones of a FAMD
+        (fromObject && v %in% names(held$data) &&
+           (held$type == "mca" || !is.numeric(held$data[[v]])))
     }, logical(1))
     nominal <- variables[isNominal]
   }

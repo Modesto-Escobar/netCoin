@@ -68,7 +68,8 @@ the random state as it is. The random state of the caller is restored on exit ei
 \item{nominal}{names of the variables, among \code{variables}, to be treated as nominal. Each
 enters as one indicator column per category. Labelled vectors take their categories from their
 labels, only within the function. NULL (default) takes none as nominal, except on a scattergram
-drawn by MCA: there, the active variables which are not ordered factors are taken as nominal, as
+drawn by MCA or FAMD: there, the active variables which are not ordered factors (in a FAMD,
+only the qualitative ones) are taken as nominal, as
 \code{surScat} took them, when \code{data} or \code{variables} is left to its default, and
 otherwise the unordered factors, characters and logicals. \code{character(0)} takes none.}
 \item{k}{number of nearest neighbours of each case. When stated, the cases are linked with their

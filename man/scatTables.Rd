@@ -54,11 +54,11 @@ for. Unlike the vectors of the biplot, they depend neither on the planes drawn n
 their axes are scaled.}
 \item{loadings.varimax, loadings.quartimax, loadings.equamax}{the same after each rotation
 asked for in the layouts argument of \link{surScat}, with all its components together.}
-\item{discrimination}{in place of loadings for an mca, which has none: the discrimination
+\item{discrimination}{in place of loadings for an mca, which has none, and for a famd: the discrimination
 measure of every active variable, and of every supplementary one of the biplot, on every factor
 extracted, that is, the correlation ratio (eta squared) of a qualitative variable, and the
 squared correlation of a quantitative one. The mean of those of the active variables on a factor
-is its eigenvalue.}
+is its eigenvalue in an mca, and their sum in a famd.}
 \item{variance}{along with loadings or discrimination: the eigenvalue of every factor, its
 percentage of variance (pca) or of inertia (mca, adjusted as in the labels of the axes) and the
 cumulative percentage, within each solution. The rotated components have no eigenvalue.}

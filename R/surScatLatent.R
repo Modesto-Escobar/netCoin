@@ -1,7 +1,7 @@
 ## surScat and latent models ----
 # Latent profile analysis (LPA) groups cases on quantitative variables, latent class analysis
 # (LCA) on qualitative ones, so surScat runs the one its type calls for: LPA for pca, LCA for
-# mca. Both work, as looking4clusters does, on the cases one row each and on the active
+# mca, and neither for famd, whose variables are of both kinds. Both work, as looking4clusters does, on the cases one row each and on the active
 # variables as they come, and their groups go into the scattergram the same way (see addL4C).
 
 latentModel   <- function(type) if(type=="pca") "LPA" else "LCA"
@@ -18,6 +18,13 @@ lcaNrep <- 5
 # its package is installed, and silently left out otherwise; asked for by name, a missing
 # package or a model that does not suit the active variables is reported.
 latentClusters <- function(methods, type) {
+  if(type=="famd") { # neither model takes variables of both kinds together
+    named <- toupper(intersect(methods, c("lpa", "lca")))
+    if(length(named))
+      warning(paste(named, collapse=" and "), " left out: LPA needs quantitative active ",
+              "variables only, and LCA qualitative ones only", call.=FALSE)
+    return(character(0))
+  }
   model <- latentModel(type)
   if("latent" %in% methods)
     return(if(requireNamespace(latentPackage[[model]], quietly=TRUE)) model else character(0))
