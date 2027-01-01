@@ -77,7 +77,7 @@ plot(co)
 | Correlation networks | `netCorr()`, `d_netCorr()` |
 | Survey-oriented networks | `surCoin()`, `surScat()` |
 | Regression-based networks | `logCoin()`, `glmCoin()` |
-| Path and cobweb networks | `pathCoin()`, `cobCoin()` |
+| Path, SEM and cobweb networks | `pathCoin()`, `semCoin()`, `cobCoin()` |
 | Galleries and multi-panel views | `gallery()`, `netGallery()`, `netExhibit()`, `multiPages()` |
 | Layout and node handling | `asNodes()`, `layoutCircle()`, `layoutGrid()` |
 | Export to external formats | `savePajek()`, `saveGhml()` |

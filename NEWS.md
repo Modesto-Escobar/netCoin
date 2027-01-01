@@ -1,3 +1,21 @@
+# netCoin 2.1.57
+
+* New function `semCoin()` draws any `lavaan` model with one group and one
+  level, confirmatory factor analyses included: loadings, regressions and
+  covariances, with factors above their indicators. Nodes can be dragged, and
+  their initial positions keep the texts from overlapping.
+* `semCoin()` and `pathCoin()` also take a model syntax with its `data` (or
+  `sample.cov` and `sample.nobs`), and fit it with `lavaan::sem()`.
+* `pathCoin()` now draws the variables in columns from causes to effects, with
+  the coefficient written on each link, its size as width and its sign as color.
+  The default `estimates` now start with `"beta"`, which is the one written.
+* `pathCoin()` now writes in the note every measure asked for in
+  `fitMeasures`; before, only chi-square, CFI and RMSEA were written.
+* `pathCoin()` no longer leaves a stray `.</p>` in the note when
+  `fitMeasures` is `NULL`.
+* `pathCoin()` now refuses multigroup models, whose groups were drawn on top
+  of one another, and says so when a model has no regressions.
+
 # netCoin 2.1.56
 
 * `addCommunities()` no longer needs `data`: a `surScat()` object keeps the
@@ -53,8 +71,8 @@
 
 # netCoin 2.1.54
 
-* `pathCoin()` now works with any `lavaan` model. The nodes are the variables
-  in the regressions, observed or latent. Before, the links of latent variables
+* `pathCoin()` now works with any path model of `lavaan`. The nodes are the
+  variables in the regressions, observed or latent. Before, the links of latent variables
   were lost in models mixing both types.
 * `pathCoin()` no longer fails when a model with observed variables is fitted
   from a covariance matrix.

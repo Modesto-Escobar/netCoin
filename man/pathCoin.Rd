@@ -4,19 +4,24 @@
 \description{
 \code{pathCoin} produces a netCoin object from a lavaan object, i.e., parameters of structural equation model. 
 }
+\details{
+Variables are placed in columns following their causal order, with causes on the left, and can be dragged. Latent variables are drawn as circles and observed variables as squares. The width of a link shows the size of its standardized coefficient and its color the sign.
+}
 \value{
 The function creates a netCoin object and eventually a folder in the computer with an HTML document named index.html which contains the produced graph. This file can be directly opened with your browser and sent to a web server to work properly.
 }
 \usage{
-pathCoin(model, estimates=c("b","se","z","pvalue","beta"), 
-         fitMeasures=c("chisq", "cfi", "rmsea"), ...)
+pathCoin(model, estimates=c("beta","b","se","z","pvalue"), 
+         fitMeasures=c("chisq", "cfi", "rmsea"), data=NULL, ...)
 }
 \arguments{
-\item{model}{a lavaan object.}
-\item{estimates}{A vector with at least one element amongst "b", "se", "z", "pvalue", "beta".}
-\item{fitMeasures}{Default values: "chisq", "df", "pvalue", "cfi", "rmsea"}
+\item{model}{a lavaan object with a path model, i.e. with at least one regression, fitted to a single group, or the lavaan syntax of such a model, which is then fitted by \code{lavaan::sem}. Its variables may be observed or latent.}
+\item{estimates}{A vector with at least one element amongst "beta", "b", "se", "z", "pvalue". The first one is written on the links.}
+\item{fitMeasures}{Names of the measures of \code{lavaan::fitMeasures} written in the note of the graph. "chisq" is written with its degrees of freedom and p-value. Use NULL to write none.}
 
-\item{...}{Any \link{netCoin} argument. If a \code{nodes} data frame is given, its 'name' column also acts as a filter: variables not listed, and their links, are not drawn. Estimates and fit measures always refer to the whole model.}
+\item{data}{the data frame to fit a model syntax. Other arguments of lavaan, such as \code{sample.cov}, \code{sample.nobs} or \code{estimator}, are given by name.}
+
+\item{...}{Arguments of lavaan, for a model syntax, and any \link{netCoin} argument. If a \code{nodes} data frame is given, its 'name' column also acts as a filter: variables not listed, and their links, are not drawn. Estimates and fit measures always refer to the whole model.}
 }
 \author{
 Modesto Escobar, Department of Sociology and Communication, University of Salamanca.
@@ -58,6 +63,9 @@ x7 ~ x4 + x2
 fit2 <- sem(path.model, data = HolzingerSwineford1939)
 
 pathCoin(fit2)
+
+# The same graph from the model syntax and the data
+pathCoin(path.model, data = HolzingerSwineford1939)
 
 # Same model from a covariance matrix
 pathCoin(sem(path.model,
